@@ -168,14 +168,14 @@ cd dsh-session-health
 node --test test/*.test.mjs
 ```
 
-25 项测试覆盖：
+28 项测试覆盖：
 
 | 文件 | 覆盖 |
 |---|---|
 | `test/health.test.mjs` | 状态投影、配置回退、阈值边界、真实会话字节对账 |
 | `test/handoff.test.mjs` | 交接包提炼、注入过滤、reasoning 隔离、长度上限、真实会话样本 |
 | `test/host.test.mjs` | Host 注册投影与 `/session-health-handoff` 命令、未收尾拒绝、错误码 |
-| `test/client-flow.test.mjs` | 真实 `client.js` 工厂、新建/命名/投递/打开、投递失败幂等重试、体感合成与 120% 复评边界 |
+| `test/client-flow.test.mjs` | 真实 `client.js` 工厂、新建/命名/投递/打开、投递失败幂等重试、体感合成与 120% 复评边界、apply 注册契约与 hook 顺序回归 |
 
 ```text
 index.js              Host：sessionHealth 投影 + /session-health-handoff 命令
@@ -189,7 +189,7 @@ assets/readme/        README 视觉
 
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)。当前 `0.3.0`：体感校准、短胶囊「开启新会话」、带上下文新建会话、25 项测试。
+见 [CHANGELOG.md](CHANGELOG.md)。当前 `0.3.2`：体感校准、短胶囊「开启新会话」、带上下文新建会话、28 项测试；修复重启/切会话后胶囊消失（hook 顺序）与嵌套 Remote 取服务方式。
 
 ---
 
