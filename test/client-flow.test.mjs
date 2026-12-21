@@ -1,0 +1,263 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+import vm from 'node:vm'
+
+import { buildHandoff } from '../lib/handoff.js'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const source = readFileSync(join(here, '..', 'client.js'), 'utf8')
+
+function loadClientPlugin() {
+  let captured
+  const window = { __ModuleLoader__: { load(definition) { captured = definition } } }
+  vm.runInNewContext(source, { window, crypto: globalThis.crypto, console })
+  assert.equal(captured.id, 'dsh-session-health')
+  const react = { createElement() {}, useState() {}, useRef() {}, useEffect() {}, useCallback() {}, useId() {} }
+  const plugin = captured.factory((name) => {
+    assert.equal(name, 'react')
+    return react
+  })
+  return plugin
+}
+
+const plugin = loadClientPlugin()
+const {
+  runHandoffFlow,
+  parseHandoffMeta,
+  localizeHandoffError,
+  unwrapRemote,
+  readHandoffFromExecution,
+  buildHandoffPrompt,
+  smoothFeedbackValid,
+  resolveEffectiveHealth,
+  feedbackStorageKey,
+} = plugin.__test
+
+const HEADER = { id: 'session-old', cwd: '/Users/x/proj', agentPreset: 'standard', createdAt: 1 }
+const EVENTS = [
+  { seq: 0, time: 1, type: 'turn/start', data: {} },
+  { seq: 1, time: 2, type: 'user/message', data: { content: [{ type: 'text', text: '把交接按钮做进健康度浮层' }] } },
+  { seq: 2, time: 3, type: 'session/title', data: { title: '交接按钮' } },
+  { seq: 3, time: 4, type: 'turn/end', data: {} },
+]
+const HANDOFF = buildHandoff(HEADER, EVENTS, { now: 123456 })
+
+const DICT = {
+  'handoff.unavailable': 'unavailable',
+  'handoff.noSession': 'no session',
+  'handoff.noContent': 'no content',
+  'handoff.waitTurn': 'wait for turn',
+  'handoff.newTitle': '交接 · {title}',
+  'handoff.defaultTitle': '交接的新会话',
+  'handoff.prompt.intro': 'INTRO',
+  'handoff.prompt.outro': 'OUTRO',
+}
+const t = (key, params = {}) => (DICT[key] || key).replace(/\{(\w+)\}/g, (_m, k) => String(params[k] ?? ''))
+
+function harness(overrides = {}) {
+  const calls = { commands: [], create: [], rename: [], prompt: [], open: [], phases: [] }
+  const remote = {
+    commands: {
+      async execute(sessionId, line, attachments) {
+        calls.commands.push({ sessionId, line, attachments })
+        if (overrides.command) return overrides.command(sessionId, line)
+        return { ok: true, value: { commandId: 'cmd-1', result: { kind: 'success', text: HANDOFF } } }
+      },
+    },
+    session: {
+      async create(request) {
+        calls.create.push(request)
+        if (overrides.create) return overrides.create(request, calls.create.length)
+        return { ok: true, value: { sessionId: request.sessionId, agentPreset: request.agentPreset } }
+      },
+      async rename(request) {
+        calls.rename.push(request)
+        if (overrides.rename) return overrides.rename(request)
+        return { ok: true, value: { title: request.title, seq: 1 } }
+      },
+      async prompt(request) {
+        calls.prompt.push(request)
+        if (overrides.prompt) return overrides.prompt(request, calls.prompt.length)
+        return { ok: true, value: { accepted: true } }
+      },
+    },
+  }
+  const uiWorkspace = {
+    openSession(id) {
+      calls.open.push(id)
+      if (overrides.open) overrides.open(id)
+    },
+  }
+  const refs = {
+    createdRef: { current: null },
+    busyRef: { current: false },
+    onPhase: (state) => calls.phases.push({ ...state }),
+  }
+  return { calls, remote, uiWorkspace, refs }
+}
+
+test('真实 client 工厂可加载并暴露交接流程；信封解析与错误码本地化正确', () => {
+  assert.deepEqual(Array.from(plugin.inject), ['slots', 'locale', 'remote'])
+  assert.equal(typeof plugin.apply, 'function')
+  const meta = parseHandoffMeta(HANDOFF)
+  assert.equal(meta.sourceSessionId, HEADER.id)
+  assert.equal(parseHandoffMeta('not a handoff'), null)
+  assert.equal(localizeHandoffError(Object.assign(new Error('E_TURN_OPEN'), { code: 'E_TURN_OPEN' }), t), 'wait for turn')
+  assert.equal(localizeHandoffError(new Error('E_HANDOFF_FAILED:disk'), t), 'disk')
+  assert.throws(() => unwrapRemote({ ok: false, error: { code: 'x', message: 'nope' } }), /nope/)
+  assert.throws(() => readHandoffFromExecution({ result: { kind: 'error', text: 'E_TURN_OPEN' } }), /E_TURN_OPEN/)
+})
+
+test('成功路径：取交接包 → 同工作区同预设新建 → 命名 → 投递完整上下文 → 打开新会话', async () => {
+  const { calls, remote, uiWorkspace, refs } = harness()
+  const result = await runHandoffFlow({ remote, uiWorkspace, sessionId: 'session-current', t, ...refs })
+  assert.equal(result.phase, 'done')
+  assert.equal(result.opened, true)
+  assert.deepEqual(calls.phases.map((p) => p.phase), ['packing', 'creating', 'prompting', 'opening', 'done'])
+  assert.equal(calls.commands.length, 1)
+  assert.equal(calls.commands[0].line, '/session-health-handoff')
+  assert.equal(calls.create.length, 1)
+  const create = calls.create[0]
+  assert.match(create.sessionId, /^session-[0-9a-f-]{36}$/)
+  assert.equal(create.cwd, '/Users/x/proj')
+  assert.equal(create.agentPreset, 'standard')
+  assert.equal(calls.rename.length, 1)
+  assert.equal(calls.rename[0].sessionId, create.sessionId)
+  assert.equal(calls.rename[0].title, '交接 · 交接按钮')
+  assert.equal(calls.prompt.length, 1)
+  const prompt = calls.prompt[0]
+  assert.equal(prompt.sessionId, create.sessionId)
+  assert.equal(prompt.mode, 'queue')
+  assert.match(prompt.requestId, /^session-health-handoff-/)
+  assert.equal(prompt.content.length, 1)
+  assert.equal(prompt.content[0].type, 'text')
+  assert.ok(prompt.content[0].text.includes('INTRO'))
+  assert.ok(prompt.content[0].text.includes(HANDOFF))
+  assert.ok(prompt.content[0].text.includes('OUTRO'))
+  assert.ok(prompt.content[0].text.includes('把交接按钮做进健康度浮层'))
+  assert.deepEqual(calls.open, [create.sessionId])
+  assert.equal(refs.createdRef.current, null)
+  assert.equal(refs.busyRef.current, false)
+})
+
+test('已建会话但投递失败：进入 orphan，重试只重复 prompt 且复用同一 sessionId/requestId', async () => {
+  let fail = true
+  const { calls, remote, uiWorkspace, refs } = harness({
+    prompt: () => fail ? { ok: false, error: { code: 'gateway/internal', message: 'temporary delivery failure' } } : { ok: true, value: { accepted: true } },
+  })
+  const first = await runHandoffFlow({ remote, uiWorkspace, sessionId: 'session-current', t, ...refs })
+  assert.equal(first.phase, 'orphan')
+  assert.equal(first.reason, 'temporary delivery failure')
+  assert.ok(first.newId)
+  assert.equal(calls.create.length, 1)
+  assert.equal(calls.prompt.length, 1)
+  assert.equal(calls.open.length, 0)
+  assert.equal(calls.commands.length, 1)
+  assert.equal(refs.createdRef.current.stage, 'created')
+  const firstRequest = { ...calls.prompt[0] }
+
+  fail = false
+  const second = await runHandoffFlow({ remote, uiWorkspace, sessionId: 'session-current', t, ...refs })
+  assert.equal(second.phase, 'done')
+  assert.equal(second.newId, first.newId)
+  assert.equal(calls.commands.length, 1, '不得重新取交接包')
+  assert.equal(calls.create.length, 1, '不得重复建会话')
+  assert.equal(calls.rename.length, 1)
+  assert.equal(calls.prompt.length, 2)
+  assert.equal(calls.prompt[1].sessionId, firstRequest.sessionId)
+  assert.equal(calls.prompt[1].requestId, firstRequest.requestId, '重试必须复用请求幂等键')
+  assert.deepEqual(calls.open, [first.newId])
+  assert.equal(refs.createdRef.current, null)
+})
+
+test('未收尾轮次：命令返回 E_TURN_OPEN 时停在 error，不建会话、不投递', async () => {
+  const { calls, remote, uiWorkspace, refs } = harness({
+    command: () => ({ ok: true, value: { commandId: 'c', result: { kind: 'error', text: 'E_TURN_OPEN' } } }),
+  })
+  const result = await runHandoffFlow({ remote, uiWorkspace, sessionId: 'session-current', t, ...refs })
+  assert.equal(result.phase, 'error')
+  assert.equal(result.reason, 'wait for turn')
+  assert.equal(calls.create.length, 0)
+  assert.equal(calls.prompt.length, 0)
+  assert.equal(calls.open.length, 0)
+  assert.equal(refs.createdRef.current, null)
+  assert.equal(refs.busyRef.current, false)
+})
+
+test('新建失败：清掉 prepared 状态可重试；改名失败不阻断投递', async () => {
+  let failCreate = true
+  const { calls, remote, uiWorkspace, refs } = harness({
+    create: (req) => failCreate ? { ok: false, error: { code: 'session/create-failed', message: 'cannot create' } } : { ok: true, value: { sessionId: req.sessionId } },
+    rename: () => ({ ok: false, error: { code: 'gateway/internal', message: 'rename unavailable' } }),
+  })
+  const first = await runHandoffFlow({ remote, uiWorkspace, sessionId: 'session-current', t, ...refs })
+  assert.equal(first.phase, 'error')
+  assert.equal(first.reason, 'cannot create')
+  assert.equal(refs.createdRef.current, null)
+  assert.equal(calls.prompt.length, 0)
+
+  failCreate = false
+  const second = await runHandoffFlow({ remote, uiWorkspace, sessionId: 'session-current', t, ...refs })
+  assert.equal(second.phase, 'done')
+  assert.equal(second.opened, true)
+  assert.equal(calls.commands.length, 2, '新建失败后重试可重新取最新交接包')
+  assert.equal(calls.create.length, 2)
+  assert.equal(calls.prompt.length, 1)
+  assert.match(calls.prompt[0].content[0].text, /INTRO/)
+})
+
+test('没有 remote 时给出明确错误且不抛异常', async () => {
+  const { refs } = harness()
+  const phases = []
+  const result = await runHandoffFlow({ remote: undefined, uiWorkspace: undefined, sessionId: 's', t, createdRef: refs.createdRef, busyRef: refs.busyRef, onPhase: (s) => phases.push(s) })
+  assert.equal(result, null)
+  assert.equal(phases.length, 1)
+  assert.equal(phases[0].phase, 'error')
+  assert.equal(phases[0].reason, 'unavailable')
+  assert.equal(phases[0].newId, '')
+  assert.equal(phases[0].opened, false)
+})
+
+test('buildHandoffPrompt 把完整交接包夹在开场与收尾指令之间', () => {
+  const text = buildHandoffPrompt(HANDOFF, t)
+  assert.ok(text.startsWith('INTRO\n\n'))
+  assert.ok(text.endsWith('\n\nOUTRO'))
+  assert.ok(text.includes(HANDOFF))
+})
+
+test('体感反馈：灰色区点“当前仍流畅”显示为安全/流畅，规模再涨 20% 或进危险区后重新提醒', () => {
+  const plain = (value) => JSON.parse(JSON.stringify(value))
+  const gray = { level: 'gray', bytes: 10_240_000, events: 2316 }
+  const smooth = { kind: 'smooth', bytes: 10_240_000, events: 2316, at: 1 }
+  assert.deepEqual(plain(resolveEffectiveHealth(gray, smooth)), { level: 'safe', mode: 'smooth', feedbackActive: true })
+  assert.equal(smoothFeedbackValid(gray, smooth), true)
+
+  // 事件或体量任一达到确认时的 120%：反馈失效，回到原始灰色提醒
+  const justBelowEvents = { level: 'gray', bytes: 10_240_000, events: 2779 }
+  assert.equal(smoothFeedbackValid(justBelowEvents, smooth), true)
+  const atEventsLimit = { level: 'gray', bytes: 10_240_000, events: 2780 }
+  assert.equal(smoothFeedbackValid(atEventsLimit, smooth), false)
+  assert.deepEqual(plain(resolveEffectiveHealth(atEventsLimit, smooth)), { level: 'gray', mode: 'raw', feedbackActive: false })
+  const atBytesLimit = { level: 'gray', bytes: 12_288_000, events: 2316 }
+  assert.equal(smoothFeedbackValid(atBytesLimit, smooth), false)
+
+  // 原始档位进入危险区后，灰区确认不能继续覆盖危险提醒
+  assert.deepEqual(plain(resolveEffectiveHealth({ level: 'danger', bytes: 51_000_000, events: 2316 }, smooth)), { level: 'danger', mode: 'raw', feedbackActive: false })
+  // 原始安全区不展示反馈覆盖
+  assert.deepEqual(plain(resolveEffectiveHealth({ level: 'safe', bytes: 1_000_000, events: 10 }, smooth)), { level: 'safe', mode: 'raw', feedbackActive: false })
+})
+
+test('体感反馈：“已经有点卡”在灰色区直接升为危险；无反馈或损坏数据不改变原始档位', () => {
+  const plain = (value) => JSON.parse(JSON.stringify(value))
+  const gray = { level: 'gray', bytes: 10_240_000, events: 2316 }
+  assert.deepEqual(plain(resolveEffectiveHealth(gray, { kind: 'laggy', bytes: 10_240_000, events: 2316, at: 1 })), { level: 'danger', mode: 'laggy', feedbackActive: true })
+  assert.deepEqual(plain(resolveEffectiveHealth(gray, null)), { level: 'gray', mode: 'raw', feedbackActive: false })
+  assert.deepEqual(plain(resolveEffectiveHealth(gray, { kind: 'smooth' })), { level: 'gray', mode: 'raw', feedbackActive: false })
+  assert.equal(smoothFeedbackValid(gray, { kind: 'smooth', bytes: 'bad', events: 1 }), false)
+  // 反馈按会话隔离存储
+  assert.equal(feedbackStorageKey('session-a'), 'dsh-session-health.feedback.session-a')
+  assert.notEqual(feedbackStorageKey('session-a'), feedbackStorageKey('session-b'))
+})

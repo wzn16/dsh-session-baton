@@ -1,0 +1,211 @@
+<p align="center">
+  <img src="assets/readme/hero.svg" width="100%" alt="dsh-session-health：在 DSH 会话顶部显示健康度胶囊，用体感校准风险，并能本地提炼交接包后开启新会话">
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3FB950?style=flat-square" alt="License MIT"></a>
+  <img src="https://img.shields.io/badge/DSH-^0.3.0--rc.4-58A6FF?style=flat-square" alt="DSH ^0.3.0-rc.4">
+  <img src="https://img.shields.io/badge/runtime%20dependencies-0-D29922?style=flat-square" alt="零运行时依赖">
+  <a href="https://github.com/wzn16/dsh-session-health/releases"><img src="https://img.shields.io/github/v/release/wzn16/dsh-session-health?style=flat-square" alt="GitHub release"></a>
+</p>
+
+**dsh-session-health** 是一个 DeepSeek Harness（DSH）会话插件：在会话顶部放一枚三态胶囊，告诉你这个会话该继续用、留意规模，还是该收尾交接；并结合你的实际体感校准提醒。真到要换的时候，一键在本地提炼交接包，开启一个带着上下文的新会话。
+
+> 不发布 npm，不依赖外部服务。克隆或通过 `github:` 地址安装即可使用。
+
+---
+
+## 为什么做它
+
+长会话越堆越大，切会话开始变慢、渲染越来越吃内存。但只看体积或事件数并不可靠：**同一个数字，有人已经卡，有人还很流畅。**
+
+这个插件把两件事分开：
+
+- **规模是预警信号**：解压后体积、持久化事件数继续测量、如实展示，但不再拿静态阈值直接宣判“你已经卡了”。
+- **体感是校准信号**：灰色区一键选「当前仍流畅」或「已经有点卡」，状态立刻跟着你的真实感受走。
+
+真到收尾时，不用手工复制长对话：点「开启新会话」，它把目标、进度、文件与错误线索精炼成一份几 KB 的交接包交给新会话。
+
+## 它长什么样
+
+> 顶部 hero 是界面示意；实际插件跟随 DSH 明暗主题，从真实会话日志取值。
+
+顶部胶囊只占两字宽度：`● 安全` / `● 灰色` / `● 危险`；当你在灰色区确认仍流畅后显示绿色 `● 流畅`。
+
+点开后是详情浮层：
+
+- 会话体量（解压后）与事件条数，各自所在区间、刻度条与阈值说明
+- 当前档位由哪项指标决定；混合档位时每项单独着色
+- 距离下一档还有多少余量，或「仍流畅」反馈的复评条件
+- **实际体感**：`当前仍流畅` / `已经有点卡`
+- `复制摘要`：把当前状态复制成一段纯文本
+- `开启新会话`：本地交接 + 新建并打开带上下文的新会话
+
+## 三档与体感校准
+
+原始规模档位：
+
+| 档位 | 会话体量（解压后） | 事件条数 | 建议 |
+|---|---|---|---|
+| 安全区 | < 20 MB | 且 < 2,000 | 无感，放心用 |
+| 灰色区 | 20–50 MB | 或 2,000–5,000 | 规模进入提醒区：切换若仍流畅可以继续用，变慢就收尾交接 |
+| 危险区 | > 50 MB | 或 > 5,000 | 渲染内存可能涨到数 GB、明显卡顿——立即交接开新会话 |
+
+- 1 MB 按 1,000,000 字节计；两维分别定档，总体取更严的一档。
+- 事件条数是持久化日志记录数（不含首行会话头），不是模型回复轮数；轮数、执行步数读取现有 `sessionStats` 作为副信息。
+- 体量来自每条已提交事件的紧凑 JSON 字节数加换行，再加会话头；与解压后的日志文件逐字节一致。
+
+**原始档位落入灰色区时，多一行「实际体感」：**
+
+| 你的选择 | 效果 |
+|---|---|
+| **当前仍流畅** | 本会话立即显示绿色「流畅」并暂缓提醒。记下当时体量和事件数；任一项再增长约 **20%**，或原始档位进入危险区，反馈失效并重新提醒 |
+| **已经有点卡** | 不等规模到危险线，直接升为红色危险区并建议立即交接 |
+| 再点一次已选项 | 撤销反馈，回到原始规模档位 |
+
+例：10.24 MB / 2,316 条事件原本为灰色；点「当前仍流畅」后变绿「流畅」，到约 2,780 条事件或约 12.3 MB 时才重新提醒。
+
+反馈按 `sessionId` 存在本机 localStorage（`dsh-session-health.feedback.<sessionId>`），不影响其它会话或其它机器，也不写会话日志。原始安全区和危险区不显示反馈行。
+
+## 开启新会话：带上下文，但不是把垃圾一起搬走
+
+DSH 原生 Fork 会把父会话事件前缀完整复制进子会话——上下文一字不差，但旧的日志负担也一起继承，新会话一开局仍然很重。
+
+这个按钮走的是**本地精炼交接 + 新建轻会话**：
+
+```mermaid
+flowchart LR
+  A["旧会话<br/>已提交事件"] -->|"Host 本地提炼<br/>零模型调用"| B["交接包<br/>目标 · 近况 · 文件 · 错误"]
+  B --> C["新建会话<br/>同工作区 · 同 Agent 预设"]
+  C --> D["标题：交接 · 原标题"]
+  D --> E["交接包作为第一条消息<br/>投递上下文"]
+  E --> F["自动打开新会话"]
+  A -. "保留原样，不归档不删除" .-> A
+```
+
+交接包包含：
+
+1. 原会话标题、id、工作区、Agent 预设与生成时间
+2. 最初诉求与最近几条真实用户诉求（过滤 system-reminder、MNEMON 等运行时注入）
+3. DSH 已有压缩摘要（存在时复用）
+4. 最近助手最终可见回复（不抄内部 reasoning）
+5. 最近触及的文件/路径、近期命令调用、失败的工具调用
+6. 使用说明与原会话索引：这是节选不是完整日志，需要逐字核对时回原会话
+
+行为细节：
+
+- **不调用额外模型**：提炼全程本地、确定性、可复现；有长度上限，实测真实会话样本约 6.1k 字符 / 10.5 KB。
+- **只在空闲时交接**：当前轮尚未收尾时按钮会提示等回复完成，避免只带走半截工作。
+- **失败不丢上下文**：若新会话已建好但上下文投递失败，按钮变成「重试投递上下文」，复用同一 `sessionId` + `requestId` 只重试投递，不会重复建会话。
+- **新会话会正常调用模型**：打包零模型调用，但新会话收到第一条消息后会按正常流程回复。
+- 旧会话保持原样；不自动归档、不删除、不压缩。旧会话日志只会多出这次命令的少量生命周期事件。
+
+## 安装（GitHub，无需 npm）
+
+**方式一：DSH 插件面板**
+
+在 DSH 的 **插件 → 添加插件** 中填入 GitHub 地址：
+
+```text
+github:wzn16/dsh-session-health
+```
+
+或完整 URL：
+
+```text
+https://github.com/wzn16/dsh-session-health
+```
+
+DSH 会通过 Git 安装这个包并读取 `package.json` 里的 `dsh.bundle.patch`，不需要 npm 上有这个包。安装后按提示重载或重启 DSH。
+
+**方式二：克隆后从本地目录安装**
+
+```sh
+git clone https://github.com/wzn16/dsh-session-health.git
+```
+
+然后在 **插件 → 添加插件** 选择克隆下来的目录，或让宿主 `plugin_manager install_bundle` 指向该绝对路径。
+
+**装完确认**：会话顶部右侧出现 `● 安全 / ● 灰色 / ● 危险` 胶囊；点开能看到体量与事件条数两行刻度；插件管理页显示「会话健康度」。
+
+> 要求：DSH `^0.3.0-rc.4`（本机实测版本 `0.3.0-rc.4`），Node.js >= 22。宿主 API 仍处 rc 阶段，升级 DSH 后建议先跑测试并实际点开一次浮层。
+
+## 配置
+
+阈值在 `cordis.patch.yml` 的插件行里改，默认：
+
+```yaml
+config:
+  sizeMb:
+    gray: 20
+    red: 50
+  events:
+    gray: 2000
+    red: 5000
+```
+
+某一维非法（非数字、gray ≥ red 等）时仅该维回退默认值，不影响另一维。
+
+体感反馈的存在 localStorage，不写 Host 配置。清掉对应键或点按钮撤销即可回到纯规模档位。
+
+## 隐私与边界
+
+- 健康度投影是只读的：不轮询文件、不解压、不联网、不调用模型；只对已提交事件做 O(1) 累加。
+- 交接提炼只读取当前会话已提交的事件，不把内容发到任何外部服务；是否调用模型只由新会话正常回复决定。
+- 不自动归档、不删除或压缩旧会话，不修改历史消息。
+- 体量和事件数是规模代理指标，不代表渲染进程实时内存占用；最终是否该换由你的体感反馈与实际卡顿共同决定。
+- 已知限制：只在深色主题做过完整实机截图与交互复核；浅色主题、极窄窗口/触摸、整应用重启后的冷缓存恢复未实机验证。
+- 「开启新会话」完整链路的参数与重试/幂等由单元测试覆盖；真实 UI 中受「未收尾轮次拒绝」与测试时界面切走限制，发布前未完成一次真实空闲点击的成功链路录屏。
+
+## 开发与测试
+
+零运行时依赖、零构建步骤：Host 是 ESM，Client 直接用 DSH Client Module Loader 注册到 `conversation.session.header.utilities` 槽位。
+
+```sh
+git clone https://github.com/wzn16/dsh-session-health.git
+cd dsh-session-health
+node --test test/*.test.mjs
+```
+
+25 项测试覆盖：
+
+| 文件 | 覆盖 |
+|---|---|
+| `test/health.test.mjs` | 状态投影、配置回退、阈值边界、真实会话字节对账 |
+| `test/handoff.test.mjs` | 交接包提炼、注入过滤、reasoning 隔离、长度上限、真实会话样本 |
+| `test/host.test.mjs` | Host 注册投影与 `/session-health-handoff` 命令、未收尾拒绝、错误码 |
+| `test/client-flow.test.mjs` | 真实 `client.js` 工厂、新建/命名/投递/打开、投递失败幂等重试、体感合成与 120% 复评边界 |
+
+```text
+index.js              Host：sessionHealth 投影 + /session-health-handoff 命令
+lib/health.js         阈值、字节口径、分档纯函数
+lib/handoff.js        本地会话交接包提炼
+client.js             Client：顶部胶囊、详情浮层、体感反馈、交接流程
+cordis.patch.yml      插件行与默认阈值
+locale/*.json         插件管理页标题与描述（中/英）
+assets/readme/        README 视觉
+```
+
+## 更新日志
+
+见 [CHANGELOG.md](CHANGELOG.md)。当前 `0.3.0`：体感校准、短胶囊「开启新会话」、带上下文新建会话、25 项测试。
+
+---
+
+<details>
+<summary><strong>English overview</strong></summary>
+
+**dsh-session-health** is a DeepSeek Harness plugin that adds a compact session-health pill to the conversation header.
+
+- Measures decompressed durable log size and event count incrementally from committed events.
+- Raw zones: safe, gray (reminder), danger. Gray copy is a heads-up, not a claim that the session is already slow.
+- In the gray zone you can answer how it actually feels: **Still smooth** turns this session green (“Smooth”) until either metric grows ~20% or the raw zone reaches danger; **A bit laggy** raises it to danger immediately. Feedback is stored per session in localStorage.
+- **开启新会话 / Open new session** distills the current session locally into a compact handoff (goals, recent intents, prior compaction summaries, final assistant replies, touched paths, commands, failed tool calls, source index) without an extra model call, creates a fresh session in the same workspace/preset, delivers the handoff as its first message, and opens it. The old session is left untouched. Failed delivery is retried idempotently without creating a duplicate session.
+- No npm package, no build step, zero runtime dependencies. Install from GitHub via the DSH Plugins page (`github:wzn16/dsh-session-health`) or clone and add the local directory.
+- Requires DSH `^0.3.0-rc.4` and Node.js >= 22. See [CHANGELOG.md](CHANGELOG.md) for the release history.
+
+</details>
+
+## License
+
+[MIT](LICENSE) © 2026 wzn16

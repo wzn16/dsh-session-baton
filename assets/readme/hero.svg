@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
+  <title id="title">dsh-session-health — 会话健康度与上下文交接插件</title>
+  <desc id="desc">左侧是插件名与说明：一眼看出会话该不该换，还能带着上下文开启新会话；右侧是会话健康度浮层示意：原始灰色区经体感反馈确认流畅后显示绿色已确认流畅。</desc>
+  <rect x="0" y="0" width="1200" height="440" rx="28" fill="#0D1117"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="438.5" rx="27.25" fill="none" stroke="#30363D" stroke-width="1.5"/>
+
+  <!-- Left: title and promise -->
+  <text x="64" y="72" font-family="'SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="19" font-weight="600" letter-spacing="2.4" fill="#58A6FF">DSH PLUGIN  /  SESSION HEALTH</text>
+  <text x="62" y="142" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="48" font-weight="750" letter-spacing="-1" fill="#F0F6FC">dsh-session-health</text>
+  <text x="64" y="208" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="32" font-weight="650" fill="#F0F6FC">一眼看出会话该不该换</text>
+  <text x="64" y="252" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="30" font-weight="600" fill="#C9D1D9">还能带着上下文，开启一个轻的新会话</text>
+  <text x="64" y="304" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="20" fill="#8B949E">顶部三态胶囊 · 体感校准 · 本地交接包 · 零运行时依赖</text>
+
+  <!-- Three-zone motif -->
+  <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="21" font-weight="600">
+    <rect x="64" y="334" width="104" height="40" rx="20" fill="#12261C" stroke="#2EA043"/>
+    <circle cx="86" cy="354" r="6" fill="#3FB950"/><text x="100" y="361" fill="#F0F6FC">安全</text>
+    <rect x="180" y="334" width="104" height="40" rx="20" fill="#2B2110" stroke="#9E6A03"/>
+    <circle cx="202" cy="354" r="6" fill="#D29922"/><text x="216" y="361" fill="#F0F6FC">灰色</text>
+    <rect x="296" y="334" width="104" height="40" rx="20" fill="#2D1517" stroke="#DA3633"/>
+    <circle cx="318" cy="354" r="6" fill="#F85149"/><text x="332" y="361" fill="#F0F6FC">危险</text>
+    <rect x="412" y="334" width="126" height="40" rx="20" fill="#12261C" stroke="#2EA043"/>
+    <circle cx="434" cy="354" r="6" fill="#3FB950"/><text x="448" y="361" fill="#F0F6FC">已确认流畅</text>
+  </g>
+  <text x="64" y="410" font-family="'SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="17" fill="#6E7681">MIT  ·  DSH ^0.3.0-rc.4  ·  GITHUB INSTALL  ·  NO NPM</text>
+
+  <!-- Right: product-native health popover schematic -->
+  <rect x="760" y="44" width="380" height="352" rx="20" fill="#161B22" stroke="#30363D" stroke-width="1.5"/>
+  <text x="788" y="84" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="18" font-weight="500" fill="#8B949E">会话健康度</text>
+  <path d="M1098 72 L1112 86 M1112 72 L1098 86" stroke="#8B949E" stroke-width="2.2" stroke-linecap="round"/>
+
+  <!-- Effective state after feedback -->
+  <circle cx="796" cy="119" r="7" fill="#3FB950"/>
+  <text x="814" y="129" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="30" font-weight="700" fill="#F0F6FC">已确认流畅</text>
+  <text x="788" y="160" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="18" fill="#C9D1D9">当前体感流畅，可以继续用</text>
+
+  <!-- Metrics -->
+  <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif">
+    <text x="788" y="200" font-size="18" fill="#8B949E">会话体量（解压后）</text>
+    <text x="1112" y="200" font-size="19" font-weight="600" text-anchor="end" fill="#F0F6FC">9.84 MB</text>
+    <rect x="788" y="214" width="324" height="8" rx="4" fill="#30363D"/>
+    <rect x="788" y="214" width="108" height="8" rx="4" fill="#3FB950" opacity="0.8"/>
+    <rect x="896" y="214" width="162" height="8" rx="4" fill="#D29922" opacity="0.8"/>
+    <rect x="1058" y="214" width="54" height="8" rx="4" fill="#F85149" opacity="0.8"/>
+    <circle cx="831" cy="218" r="7" fill="#3FB950" stroke="#161B22" stroke-width="2.5"/>
+
+    <text x="788" y="260" font-size="18" fill="#8B949E">事件条数</text>
+    <text x="1112" y="260" font-size="19" font-weight="600" text-anchor="end" fill="#F0F6FC">2,316</text>
+    <rect x="788" y="274" width="324" height="8" rx="4" fill="#30363D"/>
+    <rect x="788" y="274" width="108" height="8" rx="4" fill="#3FB950" opacity="0.8"/>
+    <rect x="896" y="274" width="162" height="8" rx="4" fill="#D29922" opacity="0.8"/>
+    <rect x="1058" y="274" width="54" height="8" rx="4" fill="#F85149" opacity="0.8"/>
+    <circle cx="889" cy="278" r="7" fill="#D29922" stroke="#161B22" stroke-width="2.5"/>
+  </g>
+
+  <!-- Feedback row -->
+  <text x="788" y="316" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="17" fill="#8B949E">实际体感</text>
+  <rect x="788" y="330" width="148" height="36" rx="18" fill="#12261C" stroke="#2EA043"/>
+  <text x="862" y="354" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="18" font-weight="600" fill="#F0F6FC">当前仍流畅</text>
+  <rect x="946" y="330" width="126" height="36" rx="18" fill="none" stroke="#30363D"/>
+  <text x="1009" y="354" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="18" font-weight="500" fill="#8B949E">已经有点卡</text>
+</svg>

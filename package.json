@@ -1,0 +1,66 @@
+{
+  "name": "dsh-session-health",
+  "version": "0.3.0",
+  "type": "module",
+  "description": "DSH 会话健康度插件：顶部三态胶囊、体感校准、本地交接包与带上下文开启新会话。",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "assets",
+    "icon.svg"
+  ],
+  "dsh": {
+    "engines": {
+      "dsh": "^0.3.0-rc.4"
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "author": "wzn16",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis",
+    "session-health",
+    "handoff"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wzn16/dsh-session-health.git"
+  },
+  "homepage": "https://github.com/wzn16/dsh-session-health#readme",
+  "bugs": {
+    "url": "https://github.com/wzn16/dsh-session-health/issues"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,116 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { zstdDecompressSync } from 'node:zlib'
+
+import {
+  BYTES_PER_MB,
+  DEFAULT_THRESHOLDS,
+  buildView,
+  classifyDimension,
+  classifyHealth,
+  createHealthProjection,
+  normalizeConfig,
+  replayLogText,
+  stateSchema,
+  viewSchema,
+} from '../lib/health.js'
+
+const DEFAULTS = normalizeConfig(undefined).thresholds
+
+test('配置归一：默认值、自定义值、非法值按维回退', () => {
+  const none = normalizeConfig(undefined)
+  assert.deepEqual(none.thresholds, { sizeMb: { gray: 20, red: 50 }, events: { gray: 2000, red: 5000 } })
+  assert.equal(none.warnings.length, 0)
+
+  const custom = normalizeConfig({ sizeMb: { gray: 10, red: 30 }, events: { gray: 100, red: 300 } })
+  assert.deepEqual(custom.thresholds, { sizeMb: { gray: 10, red: 30 }, events: { gray: 100, red: 300 } })
+
+  const badSize = normalizeConfig({ sizeMb: { gray: 60, red: 50 }, events: { gray: 100, red: 300 } })
+  assert.deepEqual(badSize.thresholds.sizeMb, DEFAULT_THRESHOLDS.sizeMb)
+  assert.deepEqual(badSize.thresholds.events, { gray: 100, red: 300 })
+  assert.equal(badSize.warnings.length, 1)
+
+  const badEvents = normalizeConfig({ events: { gray: 2000.5, red: 5000 } })
+  assert.deepEqual(badEvents.thresholds.events, DEFAULT_THRESHOLDS.events)
+  assert.equal(badEvents.warnings.length, 1)
+})
+
+test('单维分档边界：等于下限进灰、等于上限仍灰、严格大于才危险', () => {
+  assert.equal(classifyDimension(19_999_999, 20_000_000, 50_000_000), 'safe')
+  assert.equal(classifyDimension(20_000_000, 20_000_000, 50_000_000), 'gray')
+  assert.equal(classifyDimension(50_000_000, 20_000_000, 50_000_000), 'gray')
+  assert.equal(classifyDimension(50_000_001, 20_000_000, 50_000_000), 'danger')
+
+  assert.equal(classifyDimension(1999, 2000, 5000), 'safe')
+  assert.equal(classifyDimension(2000, 2000, 5000), 'gray')
+  assert.equal(classifyDimension(5000, 2000, 5000), 'gray')
+  assert.equal(classifyDimension(5001, 2000, 5000), 'danger')
+})
+
+test('总体档位取更严一维，并标出决定档位的维度', () => {
+  const safe = classifyHealth({ bytes: 1_939_594, events: 329 }, DEFAULTS)
+  assert.deepEqual(safe, { level: 'safe', sizeLevel: 'safe', eventLevel: 'safe', drivers: ['size', 'events'] })
+
+  const grayBySize = classifyHealth({ bytes: 25 * BYTES_PER_MB, events: 1500 }, DEFAULTS)
+  assert.equal(grayBySize.level, 'gray')
+  assert.deepEqual(grayBySize.drivers, ['size'])
+
+  const redByEvents = classifyHealth({ bytes: 42_950_000, events: 8504 }, DEFAULTS)
+  assert.equal(redByEvents.sizeLevel, 'gray')
+  assert.equal(redByEvents.eventLevel, 'danger')
+  assert.equal(redByEvents.level, 'danger')
+  assert.deepEqual(redByEvents.drivers, ['events'])
+
+  const redByBoth = classifyHealth({ bytes: 96_640_730, events: 28353 }, DEFAULTS)
+  assert.equal(redByBoth.level, 'danger')
+  assert.deepEqual(redByBoth.drivers, ['size', 'events'])
+
+  const exactLimits = classifyHealth({ bytes: 50_000_000, events: 5000 }, DEFAULTS)
+  assert.equal(exactLimits.level, 'gray')
+})
+
+test('投影折叠：视图引用稳定、可序列化、schema 拒绝坏数据', () => {
+  const def = createHealthProjection(DEFAULTS)
+  let state = def.init({ version: 4, id: 'session-x', createdAt: 1, cwd: '/tmp', isSeeded: false, delegationDepth: 0, agentPreset: 'standard' }, 0)
+  stateSchema.parse(state)
+  const first = def.wire.view(state)
+  assert.equal(def.wire.view(state), first, '同一 state 必须复用同一 view 引用')
+  viewSchema.parse(first)
+
+  state = def.apply(state, { seq: 0, time: 1, type: 'user/message', data: { text: '你好' } })
+  stateSchema.parse(JSON.parse(JSON.stringify(state)))
+  const second = def.wire.view(state)
+  assert.notEqual(second, first)
+  assert.ok(second.events === 1 && second.bytes > first.bytes)
+
+  assert.throws(() => stateSchema.parse({ bytes: -1, events: 1 }), TypeError)
+  assert.throws(() => stateSchema.parse({ bytes: 1, events: 1.5 }), TypeError)
+  assert.throws(() => viewSchema.parse({ ...second, level: 'unknown' }), TypeError)
+})
+
+const CALIBRATION = [
+  {
+    label: '点名的安全区会话',
+    path: join(homedir(), '.dsh/sessions/--Users-zhaonan-~5DE5~4F5C-dsh--/session-2d983591-8d74-4f72-aebc-f2e462962dfe/session.v4.jsonl.zstd'),
+  },
+  {
+    label: '96.64 MB 大会话',
+    path: join(homedir(), '.dsh/sessions/--Users-zhaonan-~5DE5~4F5C-code-lovol-qms--/session-9e84c6dc-8eb9-41a8-b482-c65d780f73a0/session.v4.jsonl.zstd'),
+  },
+]
+
+for (const sample of CALIBRATION) {
+  test(`口径回归：${sample.label} 的折叠结果与解压文件逐字节相等`, { skip: !existsSync(sample.path) }, () => {
+    const raw = zstdDecompressSync(readFileSync(sample.path))
+    const text = raw.toString('utf8')
+    const expectedEvents = text.split('\n').filter(Boolean).length - 1
+    const state = replayLogText(text, DEFAULTS)
+    assert.equal(state.bytes, raw.length)
+    assert.equal(state.events, expectedEvents)
+    const view = buildView(state, DEFAULTS)
+    viewSchema.parse(view)
+  })
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session health",
+    "description": "Shows a safe, gray, or danger status in the session header. Click it to see the decompressed session size, durable event count, zone, and whether to wrap up. This is a read-only log-size estimate, not live memory use; it never archives or opens a session."
+  }
+}

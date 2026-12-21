@@ -1,0 +1,12 @@
+# dsh 会话健康度插件（Host + Client 同包）。
+# 阈值可改；两项都显示各自档位，总体取更严的一档。
+- insert:
+    - id: session-health
+      name: dsh-session-health
+      config:
+        sizeMb:
+          gray: 20
+          red: 50
+        events:
+          gray: 2000
+          red: 5000
