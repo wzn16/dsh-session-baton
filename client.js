@@ -476,7 +476,11 @@ window.__ModuleLoader__.load({
           // 改名只是可读性增强，失败不影响新会话和上下文投递。
           try {
             const oldTitle = typeof meta.title === 'string' ? meta.title.trim().slice(0, 48) : ''
-            const title = oldTitle ? t('handoff.newTitle', { title: oldTitle }) : t('handoff.defaultTitle')
+            const prefix = t('handoff.newTitle', { title: '' }).trim()
+            // 连续交接时原标题已带「交接 · 」前缀，不再叠加第二层。
+            const title = !oldTitle
+              ? t('handoff.defaultTitle')
+              : oldTitle.startsWith(prefix) ? oldTitle : t('handoff.newTitle', { title: oldTitle })
             unwrapRemote(await remote.session.rename({ sessionId: actualId, title }))
           } catch (_renameError) {
             // 忽略改名失败
@@ -583,6 +587,11 @@ window.__ModuleLoader__.load({
       const panelId = `${titleId}-panel`
       const handoffNoteId = `${titleId}-handoff-note`
       const Portal = typeof useDocumentPortal === 'function' ? useDocumentPortal() : null
+      // 所有 hook 必须在任何早退（如投影尚不可用）之前调用，否则两次渲染 hook 数不一致，
+      // React 抛错会把整个槽位条目 abdicate 掉（顶部胶囊就"消失"了）。
+      const workspaceItems = typeof useWorkspaces === 'function'
+        ? useWorkspaces((snapshot) => (snapshot && Array.isArray(snapshot.items) ? snapshot.items : EMPTY_ITEMS))
+        : EMPTY_ITEMS
 
       const updatePosition = useCallback(() => {
         const rect = triggerRef.current && triggerRef.current.getBoundingClientRect()
@@ -777,11 +786,8 @@ window.__ModuleLoader__.load({
       /**
        * 交接包里有原会话 cwd。优先用 cwd 精确匹配工作区，改用 workspaceId
        * 创建——这样会话被挂进侧栏工作区分组，而不是落进「未分组」。
-        * useWorkspaces 是渲染期 hook，这里只用渲染时取好的快照，不在事件回调里调 hook。
+       * workspaceItems 是上方渲染期 hook 取好的快照，这里不在事件回调里调 hook。
        */
-      const workspaceItems = typeof useWorkspaces === 'function'
-        ? useWorkspaces((snapshot) => (snapshot && Array.isArray(snapshot.items) ? snapshot.items : EMPTY_ITEMS))
-        : EMPTY_ITEMS
       const resolveWorkspaceIdForCwd = (cwd) => {
         if (typeof cwd !== 'string' || cwd === '') return undefined
         const normalizedCwd = cwd.replace(/\/+$/, '')
@@ -830,7 +836,7 @@ window.__ModuleLoader__.load({
                     ? t('handoff.retry')
                     : t('handoff.action')
       const handoffNote = handoff.phase === 'error'
-        ? t('handoff.error', { reason: handoff.reason })
+        ? (handoff.reason === t('handoff.waitTurn') ? handoff.reason : t('handoff.error', { reason: handoff.reason }))
         : handoff.phase === 'orphan'
           ? t('handoff.orphan') + (handoff.reason ? `（${handoff.reason}）` : '')
           : handoff.phase === 'done' && !handoff.opened
@@ -992,8 +998,6 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      // Cordis 对嵌套 Remote 命名空间要求逐级声明；只写 remote 时访问 remote.session 会抛“without inject”。
-      inject: ['slots', 'locale', 'remote', 'remote.session', 'remote.commands'],
       __test: {
         runHandoffFlow,
         parseHandoffMeta,
@@ -1005,16 +1009,36 @@ window.__ModuleLoader__.load({
         resolveEffectiveHealth,
         feedbackStorageKey,
       },
+      // 冷启动安全模式（对齐 task-capsule 的已验证写法）：模块不带 inject 列表，
+      // 全部服务用 ctx.get() 取——ctx 属性代理会拦未声明的嵌套命名空间
+      // （remote.session 抛 “without inject”），ctx.get() 不经过该代理。
       apply(ctx) {
-        const remote = ctx.remote
-        let uiWorkspace
-        try {
-          uiWorkspace = typeof ctx.get === 'function' ? ctx.get('uiWorkspace') : ctx.uiWorkspace
-        } catch (_error) {
-          uiWorkspace = undefined
+        const get = (name) => {
+          try {
+            if (typeof ctx.get === 'function') return ctx.get(name)
+          } catch (_error) {
+            /* 服务缺失时降级 */
+          }
+          return undefined
         }
-        ctx.effect(() => ctx.locale.register(NS, { zh: ZH, en: EN }), 'dsh-session-health: dictionaries')
-        ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+        const slots = get('slots')
+        const locale = get('locale')
+        if (locale && typeof locale.register === 'function') {
+          ctx.effect(() => locale.register(NS, { zh: ZH, en: EN }), 'dsh-session-health: dictionaries')
+        }
+        if (!slots || typeof slots.inject !== 'function') {
+          const warn = (ctx.logger && typeof ctx.logger.warn === 'function' && ctx.logger.warn) || console.warn
+          warn('[session-health] slots 服务不可用，顶部胶囊未注册')
+          return
+        }
+        const uiWorkspace = get('uiWorkspace')
+        // 嵌套 Remote 命名空间是以 `remote.<ns>` 为名独立注册的 Cordis 服务：
+        // 直接取命名空间服务（而不是 `ctx.remote.session`，那条路会被 inject 守卫拦）。
+        const remote = {
+          session: get('remote.session'),
+          commands: get('remote.commands'),
+        }
+        slots.inject('conversation.session.header.utilities', () => slots.register({
           name: 'conversation.session.header.utilities',
           id: 'dsh-session-health',
           order: 4,

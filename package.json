@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-health",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "type": "module",
   "description": "DSH 会话健康度插件：顶部三态胶囊、体感校准、本地交接包与带上下文开启新会话。",
   "main": "./index.js",
@@ -32,11 +32,7 @@
       "patch": "./cordis.patch.yml"
     },
     "client": {
-      "platform": "web",
-      "immediately": true,
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-conversation"
-      ]
+      "platform": "web"
     }
   },
   "engines": {

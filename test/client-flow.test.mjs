@@ -100,7 +100,8 @@ function harness(overrides = {}) {
 }
 
 test('真实 client 工厂可加载并暴露交接流程；信封解析与错误码本地化正确', () => {
-  assert.deepEqual(Array.from(plugin.inject), ['slots', 'locale', 'remote', 'remote.session', 'remote.commands'])
+  // 冷启动安全模式：模块不声明 inject 列表（对齐 task-capsule），服务经 ctx.get() 取
+  assert.equal(plugin.inject, undefined)
   assert.equal(typeof plugin.apply, 'function')
   const meta = parseHandoffMeta(HANDOFF)
   assert.equal(meta.sourceSessionId, HEADER.id)
@@ -317,4 +318,66 @@ test('体感反馈：“已经有点卡”在灰色区直接升为危险；无�
   // 反馈按会话隔离存储
   assert.equal(feedbackStorageKey('session-a'), 'dsh-session-health.feedback.session-a')
   assert.notEqual(feedbackStorageKey('session-a'), feedbackStorageKey('session-b'))
+})
+
+test('apply：不依赖模块级 inject 列表，服务全部经 ctx.get(name) 取；remote.session/commands 直接取命名空间服务', () => {
+  const fakeSession = { create() {}, prompt() {}, rename() {} }
+  const fakeCommands = { execute() {} }
+  const fakeWorkspace = { openSession() {} }
+  const calls = { injectSlot: [], register: null, registered: [] }
+  const localeDicts = []
+  const ctx = {
+    effect: (fn) => fn(),
+    get(name) {
+      return {
+        slots: {
+          inject(slot, fn) { calls.injectSlot.push(slot); return fn() },
+          register(options, component) { calls.registered.push({ options, component }); return () => {} },
+        },
+        locale: { register(ns, dict) { localeDicts.push({ ns, dict }); return () => {} } },
+        uiWorkspace: fakeWorkspace,
+        'remote.session': fakeSession,
+        'remote.commands': fakeCommands,
+      }[name]
+    },
+  }
+  plugin.apply(ctx)
+  assert.deepEqual(calls.injectSlot, ['conversation.session.header.utilities'])
+  assert.equal(localeDicts.length, 1)
+  assert.equal(localeDicts[0].ns, 'dsh-session-health')
+  const reg = calls.registered[0]
+  assert.equal(reg.options.name, 'conversation.session.header.utilities')
+  assert.equal(reg.options.id, 'dsh-session-health')
+  assert.equal(reg.options.order, 4)
+  const injected = reg.options.inject()
+  assert.equal(injected.remote.session, fakeSession)
+  assert.equal(injected.remote.commands, fakeCommands)
+  assert.equal(injected.uiWorkspace, fakeWorkspace)
+
+  // slots 缺失时 apply 不抛异常（降级 warn）
+  const warnings = []
+  const origWarn = console.warn
+  console.warn = (...a) => warnings.push(a.join(' '))
+  try {
+    plugin.apply({ effect: (fn) => fn(), get: () => undefined })
+  } finally {
+    console.warn = origWarn
+  }
+  assert.equal(warnings.length, 1)
+})
+
+test('回归：所有 hook 都在“投影不可用”早退之前调用（否则槽位条目会被 abdicate，胶囊消失）', () => {
+  const start = source.indexOf('function HealthWidget')
+  const early = source.indexOf('if (!view || typeof view.bytes', start)
+  const useWorkspacesCall = source.indexOf('useWorkspaces((snapshot)', start)
+  assert.ok(start >= 0 && early > start, '找不到 HealthWidget 的早退分支')
+  assert.ok(useWorkspacesCall > start, '找不到 useWorkspaces 调用')
+  assert.ok(useWorkspacesCall < early, 'useWorkspaces 必须在早退之前调用')
+  // 早退到组件结束之间不允许再出现 hook 调用
+  const body = source.slice(early, source.indexOf('return {', early))
+  const hookPattern = /\b(use[A-Z]\w*)\s*\(/g
+  const found = []
+  let m
+  while ((m = hookPattern.exec(body))) found.push(m[1])
+  assert.deepEqual(found, [], `早退之后仍有 hook 调用：${found.join(', ')}`)
 })

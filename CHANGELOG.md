@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2 — 2026-12-21
+
+- 修复重启/切换会话后顶部胶囊消失：`HealthWidget` 曾在「投影暂不可用」早退之后才调用 `useWorkspaces`，导致两次渲染 hook 数不一致，React 抛错把槽位条目 abdicate（`active:false`）。已把该 hook 移到所有早退之前，并加回归测试。
+- 客户端冷启动更稳：模块不再声明模块级 inject 列表、`dsh.client` 去掉 `immediately`/`inject`；服务统一经 `ctx.get()` 获取，嵌套 Remote 直接用 `ctx.get('remote.session')` / `ctx.get('remote.commands')` 命名空间服务（不再经 `ctx.remote.session` 触发 inject 守卫）。
+- 连续交接不再叠加标题前缀（`交接 · 交接 · …` → `交接 · …`）；「这一轮还没收尾」提示不再带「交接失败：」前缀。
+
 ## 0.3.1 — 2026-12-21
 
 - 修复「开启新会话」点击无反应：Cordis 嵌套 Remote 命名空间必须逐级 inject，插件 inject 补上 `remote.session` 与 `remote.commands`（此前点击在取 `remote.session` 时抛 `without inject`，界面上表现为无任何反馈）。
