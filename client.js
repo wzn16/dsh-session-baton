@@ -380,6 +380,7 @@ window.__ModuleLoader__.load({
 
     const FEEDBACK_GROWTH = 0.2
     const FEEDBACK_KEY_PREFIX = 'dsh-session-health.feedback.'
+    const EMPTY_ITEMS = Object.freeze([])
 
     function feedbackStorageKey(sessionId) {
       return `${FEEDBACK_KEY_PREFIX}${sessionId}`
@@ -433,7 +434,7 @@ window.__ModuleLoader__.load({
      * 取交接包 → 新建会话 → 尽力命名 → 投递上下文 → 尽力打开新会话。
      * 已建会话后投递失败时保留 createdRef，重试只重复投递，不重复建会话。
      */
-    async function runHandoffFlow({ remote, uiWorkspace, sessionId, t, createdRef, busyRef, onPhase }) {
+    async function runHandoffFlow({ remote, uiWorkspace, sessionId, t, createdRef, busyRef, resolveWorkspaceId, onPhase }) {
       if (busyRef.current) return null
       if (!remote || !remote.session || !remote.commands || !sessionId) {
         onPhase({ phase: 'error', reason: t('handoff.unavailable'), newId: '', opened: false })
@@ -459,7 +460,12 @@ window.__ModuleLoader__.load({
 
           onPhase({ phase: 'creating', reason: '', newId: '', opened: false })
           const createRequest = { sessionId: created.sessionId }
-          if (typeof meta.cwd === 'string' && meta.cwd !== '') createRequest.cwd = meta.cwd
+          // workspaceId 与 cwd 互斥：能解析出工作区就挂组创建，否则退回 cwd（会话进「未分组」）。
+          const workspaceId = typeof resolveWorkspaceId === 'function' && typeof meta.cwd === 'string' && meta.cwd !== ''
+            ? resolveWorkspaceId(meta.cwd)
+            : undefined
+          if (workspaceId) createRequest.workspaceId = workspaceId
+          else if (typeof meta.cwd === 'string' && meta.cwd !== '') createRequest.cwd = meta.cwd
           if (typeof meta.agentPreset === 'string' && meta.agentPreset !== '') createRequest.agentPreset = meta.agentPreset
           const createdValue = unwrapRemote(await remote.session.create(createRequest))
           const actualId = createdValue && typeof createdValue.sessionId === 'string' ? createdValue.sessionId : ''
@@ -559,7 +565,7 @@ window.__ModuleLoader__.load({
     }
 
     function HealthWidget(props) {
-      const { useProjection, useDocumentPortal, t, remote, uiWorkspace, sessionId } = props
+      const { useProjection, useDocumentPortal, t, remote, uiWorkspace, useWorkspaces, sessionId } = props
       const view = useProjection('sessionHealth')
       const stats = useProjection('sessionStats')
       const [open, setOpen] = useState(false)
@@ -573,7 +579,6 @@ window.__ModuleLoader__.load({
       const copyTimer = useRef(null)
       const createdRef = useRef(null)
       const busyRef = useRef(false)
-      const aliveRef = useRef(true)
       const titleId = useId()
       const panelId = `${titleId}-panel`
       const handoffNoteId = `${titleId}-handoff-note`
@@ -631,10 +636,7 @@ window.__ModuleLoader__.load({
       }, [open])
 
       useEffect(() => {
-        // StrictMode 会 mount → cleanup → 再 mount；setup 必须把存活标记复位。
-        aliveRef.current = true
         return () => {
-          aliveRef.current = false
           if (copyTimer.current) window.clearTimeout(copyTimer.current)
         }
       }, [])
@@ -769,7 +771,22 @@ window.__ModuleLoader__.load({
       }
 
       const updateHandoff = (next) => {
-        if (aliveRef.current) setHandoff(next)
+        setHandoff(next)
+      }
+
+      /**
+       * 交接包里有原会话 cwd。优先用 cwd 精确匹配工作区，改用 workspaceId
+       * 创建——这样会话被挂进侧栏工作区分组，而不是落进「未分组」。
+        * useWorkspaces 是渲染期 hook，这里只用渲染时取好的快照，不在事件回调里调 hook。
+       */
+      const workspaceItems = typeof useWorkspaces === 'function'
+        ? useWorkspaces((snapshot) => (snapshot && Array.isArray(snapshot.items) ? snapshot.items : EMPTY_ITEMS))
+        : EMPTY_ITEMS
+      const resolveWorkspaceIdForCwd = (cwd) => {
+        if (typeof cwd !== 'string' || cwd === '') return undefined
+        const normalizedCwd = cwd.replace(/\/+$/, '')
+        const hit = workspaceItems.find((item) => typeof item.path === 'string' && item.path.replace(/\/+$/, '') === normalizedCwd)
+        return hit ? hit.workspaceId : undefined
       }
 
       const runHandoff = async () => {
@@ -784,7 +801,16 @@ window.__ModuleLoader__.load({
           }
           return
         }
-        await runHandoffFlow({ remote, uiWorkspace, sessionId, t, createdRef, busyRef, onPhase: updateHandoff })
+        await runHandoffFlow({
+          remote,
+          uiWorkspace,
+          sessionId,
+          t,
+          createdRef,
+          busyRef,
+          resolveWorkspaceId: resolveWorkspaceIdForCwd,
+          onPhase: updateHandoff,
+        })
       }
 
       const handoffBusy = ['packing', 'creating', 'prompting', 'opening'].includes(handoff.phase)
@@ -966,7 +992,8 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale', 'remote'],
+      // Cordis 对嵌套 Remote 命名空间要求逐级声明；只写 remote 时访问 remote.session 会抛“without inject”。
+      inject: ['slots', 'locale', 'remote', 'remote.session', 'remote.commands'],
       __test: {
         runHandoffFlow,
         parseHandoffMeta,

@@ -100,7 +100,7 @@ function harness(overrides = {}) {
 }
 
 test('真实 client 工厂可加载并暴露交接流程；信封解析与错误码本地化正确', () => {
-  assert.deepEqual(Array.from(plugin.inject), ['slots', 'locale', 'remote'])
+  assert.deepEqual(Array.from(plugin.inject), ['slots', 'locale', 'remote', 'remote.session', 'remote.commands'])
   assert.equal(typeof plugin.apply, 'function')
   const meta = parseHandoffMeta(HANDOFF)
   assert.equal(meta.sourceSessionId, HEADER.id)
@@ -141,6 +141,63 @@ test('成功路径：取交接包 → 同工作区同预设新建 → 命名 →
   assert.deepEqual(calls.open, [create.sessionId])
   assert.equal(refs.createdRef.current, null)
   assert.equal(refs.busyRef.current, false)
+})
+
+test('工作区分组：cwd 能匹配工作区时用 workspaceId 创建，匹配不到退回 cwd', async () => {
+  // 直接走 harness：cwd 命中 → create 收 workspaceId，不带 cwd
+  const hitCalls = { create: [] }
+  const hitHarness = harness({
+    create: (request) => { hitCalls.create.push(request); return { ok: true, value: { sessionId: request.sessionId } } },
+  })
+  const hit = await runHandoffFlow({
+    remote: hitHarness.remote,
+    uiWorkspace: hitHarness.uiWorkspace,
+    sessionId: 'session-current',
+    t,
+    createdRef: hitHarness.refs.createdRef,
+    busyRef: hitHarness.refs.busyRef,
+    resolveWorkspaceId: (cwd) => (cwd === '/Users/x/proj' ? 'ws-123' : undefined),
+    onPhase: hitHarness.refs.onPhase,
+  })
+  assert.equal(hit.phase, 'done')
+  assert.equal(hitCalls.create.length, 1)
+  assert.equal(hitCalls.create[0].workspaceId, 'ws-123')
+  assert.equal(hitCalls.create[0].cwd, undefined)
+
+  // cwd 未命中 → 保持旧行为，用 cwd 创建（会话进「未分组」）
+  const missCalls = { create: [] }
+  const missHarness = harness({
+    create: (request) => { missCalls.create.push(request); return { ok: true, value: { sessionId: request.sessionId } } },
+  })
+  const miss = await runHandoffFlow({
+    remote: missHarness.remote,
+    uiWorkspace: missHarness.uiWorkspace,
+    sessionId: 'session-current',
+    t,
+    createdRef: missHarness.refs.createdRef,
+    busyRef: missHarness.refs.busyRef,
+    resolveWorkspaceId: () => undefined,
+    onPhase: missHarness.refs.onPhase,
+  })
+  assert.equal(miss.phase, 'done')
+  assert.equal(missCalls.create[0].workspaceId, undefined)
+  assert.equal(missCalls.create[0].cwd, '/Users/x/proj')
+
+  // 未提供 resolveWorkspaceId 时也退回 cwd（兼容旧行为）
+  const legacyCalls = { create: [] }
+  const legacyHarness = harness({
+    create: (request) => { legacyCalls.create.push(request); return { ok: true, value: { sessionId: request.sessionId } } },
+  })
+  await runHandoffFlow({
+    remote: legacyHarness.remote,
+    uiWorkspace: legacyHarness.uiWorkspace,
+    sessionId: 'session-current',
+    t,
+    createdRef: legacyHarness.refs.createdRef,
+    busyRef: legacyHarness.refs.busyRef,
+    onPhase: legacyHarness.refs.onPhase,
+  })
+  assert.equal(legacyCalls.create[0].cwd, '/Users/x/proj')
 })
 
 test('已建会话但投递失败：进入 orphan，重试只重复 prompt 且复用同一 sessionId/requestId', async () => {

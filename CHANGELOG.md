@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1 — 2026-12-21
+
+- 修复「开启新会话」点击无反应：Cordis 嵌套 Remote 命名空间必须逐级 inject，插件 inject 补上 `remote.session` 与 `remote.commands`（此前点击在取 `remote.session` 时抛 `without inject`，界面上表现为无任何反馈）。
+- 修复新会话分组：交接包携带原会话 cwd，创建时优先用 `useWorkspaces` 快照按 cwd 精确匹配工作区，改传 `workspaceId`——新会话直接挂进侧栏原工作区分组；匹配不到时保持旧行为退回 `cwd`（进「未分组」）。真实点击验证：新会话落进 lovol-qms 组并自动打开。
+- 移除 React StrictMode/HMR 下会吞状态更新的存活标记门控，交接进度提示在热重载后依然可见。
+- 测试增至 26 项：新增 workspaceId 命中/未命中/未提供三种创建路径断言。
+
 ## 0.3.0 — 2026-12-21
 
 - 健康度从“静态阈值直接判卡顿”改为「规模预警 + 体感校准」：原始灰色区文案柔化为提醒，不再断言已经变慢。
