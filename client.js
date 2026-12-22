@@ -26,7 +26,7 @@ window.__ModuleLoader__.load({
       'zone.danger': '危险区',
       'zone.smooth': '已确认流畅',
       'advice.safe': '无感，放心用',
-      'advice.gray': '规模进入提醒区：切换若仍流畅可以继续用，变慢就收尾交接',
+      'advice.gray': '进入提醒区：切换若仍流畅可以继续用，变慢就收尾交接',
       'advice.danger': '渲染内存可能涨到数 GB、明显卡顿——\n立即交接开新会话',
       'advice.smooth': '当前体感流畅，可以继续用；规模明显增长时会重新评估',
       'advice.lag': '你已反馈有点卡顿——立即交接开新会话，不要等规模到危险线',
@@ -37,6 +37,15 @@ window.__ModuleLoader__.load({
       'panel.close': '关闭会话健康度',
       'metric.size': '会话体量（解压后）',
       'metric.events': '事件条数',
+      'metric.context': '上下文窗口',
+      'context.caption': '安全 < {safe}% · 灰色 {safe}–{red}% · 危险 > {red}%',
+      'context.unavailable': '尚无请求用量数据；发一条消息后再看',
+      'driver.context': '当前由上下文窗口占比决定档位',
+      'driver.multi': '多项指标共同决定当前档位',
+      'distance.context.safe': '上下文距灰色区还有 {n} 个百分点',
+      'distance.context.gray': '上下文距危险区还有 {n} 个百分点',
+      'summary.context': '上下文窗口：{value}（{used} / {window} tokens）· {zone}',
+      'tooltip.context': '{zone} · 会话体量 {size}（解压后）· {events} 条事件 · 上下文 {percent}% · {advice}',
       'size.caption': '安全 < {safe} MB · 灰色 {safe}–{red} MB · 危险 > {red} MB',
       'events.caption': '安全 < {safe} · 灰色 {safe}–{red} · 危险 > {red}',
       'driver.size': '当前由会话体量决定档位',
@@ -95,7 +104,7 @@ window.__ModuleLoader__.load({
       'zone.danger': 'Danger zone',
       'zone.smooth': 'Confirmed smooth',
       'advice.safe': 'No noticeable slowdown; use it with confidence.',
-      'advice.gray': 'Size is in the reminder zone. Keep going if switching still feels smooth; hand off once it slows down.',
+      'advice.gray': 'This session is in the reminder zone. Keep going if switching still feels smooth; hand off once it slows down.',
       'advice.danger': 'Rendering memory may reach several GB and lag noticeably —\nhand off and open a new session now.',
       'advice.smooth': 'Feels smooth right now, so you can keep going. I will re-check after the session grows noticeably.',
       'advice.lag': 'You reported some lag — hand off and open a new session now instead of waiting for the danger line.',
@@ -106,6 +115,15 @@ window.__ModuleLoader__.load({
       'panel.close': 'Close session health',
       'metric.size': 'Session size (decompressed)',
       'metric.events': 'Event count',
+      'metric.context': 'Context window',
+      'context.caption': 'Safe < {safe}% · Gray {safe}–{red}% · Danger > {red}%',
+      'context.unavailable': 'No request usage yet — check again after sending a message',
+      'driver.context': 'Context window occupancy sets the current zone',
+      'driver.multi': 'Several metrics set the current zone',
+      'distance.context.safe': '{n} percentage points of context until the gray zone',
+      'distance.context.gray': '{n} percentage points of context until the danger zone',
+      'summary.context': 'Context window: {value} ({used} / {window} tokens) · {zone}',
+      'tooltip.context': '{zone} · Session size {size} (decompressed) · {events} events · context {percent}% · {advice}',
       'size.caption': 'Safe < {safe} MB · Gray {safe}–{red} MB · Danger > {red} MB',
       'events.caption': 'Safe < {safe} · Gray {safe}–{red} · Danger > {red}',
       'driver.size': 'Session size sets the current zone',
@@ -319,6 +337,13 @@ window.__ModuleLoader__.load({
       return Math.round(n).toLocaleString('en-US')
     }
 
+    function formatTokens(n) {
+      if (!Number.isFinite(n) || n < 0) return '0'
+      if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+      if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`
+      return String(Math.round(n))
+    }
+
     const HANDOFF_MARKER_PREFIX = '<!-- session-baton-handoff: '
     const HANDOFF_MARKER_SUFFIX = ' -->'
 
@@ -400,6 +425,51 @@ window.__ModuleLoader__.load({
       }
     }
 
+    const LEVEL_RANK = { safe: 0, gray: 1, danger: 2 }
+
+    /**
+     * 从 DSH 内置 contextPressure 投影读上下文窗口占用百分比，口径同头部计量条：
+     * 分子优先 projectedTokens（推算下一次请求的占用），退回 pressureTokens；分母 contextWindow。
+     */
+    function contextOccupancy(pressure) {
+      if (!pressure || typeof pressure !== 'object') return null
+      const windowSize = pressure.contextWindow
+      const used = pressure.projectedTokens !== undefined ? pressure.projectedTokens : pressure.pressureTokens
+      if (!Number.isFinite(windowSize) || windowSize <= 0) return null
+      if (!Number.isFinite(used) || used < 0) return null
+      return { percent: Math.min(100, Math.round((used / windowSize) * 100)), used, window: windowSize }
+    }
+
+    /**
+     * 把上下文窗口占比并成第三维：体量 / 事件数 / 上下文 取更严的一档。
+     * 尚无用量数据时上下文维按 safe 处理，不影响其它两维。
+     */
+    function mergeContextZone(view, context) {
+      if (!view) return view
+      const contextThresholds = view.thresholds && view.thresholds.context
+      const known = Boolean(context) && Number.isFinite(context.percent) && contextThresholds
+        && Number.isFinite(contextThresholds.gray) && Number.isFinite(contextThresholds.red)
+      const contextLevel = !known
+        ? 'safe'
+        : context.percent < contextThresholds.gray
+          ? 'safe'
+          : context.percent <= contextThresholds.red ? 'gray' : 'danger'
+      const level = LEVEL_RANK[contextLevel] > LEVEL_RANK[view.level] ? contextLevel : view.level
+      const drivers = []
+      if (view.sizeLevel === level) drivers.push('size')
+      if (view.eventLevel === level) drivers.push('events')
+      if (contextLevel === level) drivers.push('context')
+      return {
+        ...view,
+        level,
+        drivers,
+        contextLevel,
+        contextPercent: known ? context.percent : null,
+        contextUsed: known ? context.used : null,
+        contextWindow: known ? context.window : null,
+      }
+    }
+
     /**
      * “仍流畅”只在本会话仍处原始灰色区且规模没有明显增长时生效；
      * 事件数或体量任一达到确认时的 120%，或原始档位进入危险区，就重新提醒。
@@ -410,7 +480,13 @@ window.__ModuleLoader__.load({
       if (!Number.isFinite(feedback.bytes) || !Number.isFinite(feedback.events)) return false
       const bytesLimit = Math.ceil(feedback.bytes * (1 + FEEDBACK_GROWTH))
       const eventsLimit = Math.max(feedback.events + 1, Math.ceil(feedback.events * (1 + FEEDBACK_GROWTH)))
-      return view.bytes < bytesLimit && view.events < eventsLimit
+      if (!(view.bytes < bytesLimit && view.events < eventsLimit)) return false
+      // 上下文占比同样按约 20% 的涨幅复评：涨过确认时的 120% 就重新提醒。
+      if (Number.isFinite(feedback.contextPercent) && Number.isFinite(view.contextPercent)) {
+        const contextLimit = Math.max(feedback.contextPercent + 1, Math.ceil(feedback.contextPercent * (1 + FEEDBACK_GROWTH)))
+        if (view.contextPercent >= contextLimit) return false
+      }
+      return true
     }
 
     /**
@@ -570,8 +646,10 @@ window.__ModuleLoader__.load({
 
     function HealthWidget(props) {
       const { useProjection, useDocumentPortal, t, remote, uiWorkspace, useWorkspaces, sessionId } = props
-      const view = useProjection('sessionBaton')
+      const rawView = useProjection('sessionBaton')
       const stats = useProjection('sessionStats')
+      // DSH 内置的上下文占用投影（与头部计量条同源：token 已用 / 窗口）
+      const pressure = useProjection('contextPressure')
       const [open, setOpen] = useState(false)
       const [pos, setPos] = useState({ top: 48, right: 12 })
       const [copyState, setCopyState] = useState('idle')
@@ -654,6 +732,10 @@ window.__ModuleLoader__.load({
         setFeedback(readFeedback(sessionId))
       }, [sessionId])
 
+      // 第三维：上下文窗口占比（来自内置 contextPressure 投影），与体量/事件取更严的一档
+      const contextInfo = contextOccupancy(pressure)
+      const view = mergeContextZone(rawView, contextInfo)
+
       useEffect(() => {
         if (!feedback) return
         if (!view || typeof view.bytes !== 'number' || typeof view.events !== 'number') return
@@ -695,6 +777,8 @@ window.__ModuleLoader__.load({
       const thresholds = view.thresholds
       const sizeText = formatMb(view.bytes)
       const eventsText = formatInt(view.events)
+      const contextKnown = Number.isFinite(view.contextPercent)
+      const contextTokens = contextKnown ? `${formatTokens(view.contextUsed)} / ${formatTokens(view.contextWindow)} tokens` : ''
       const zoneLabel = (key) => t(`zone.${key}`)
       const zoneTitle = feedbackMode === 'smooth' ? t('zone.smooth') : t(`zone.${level}`)
       const advice = feedbackMode === 'smooth'
@@ -702,7 +786,9 @@ window.__ModuleLoader__.load({
         : feedbackMode === 'laggy'
           ? t('advice.lag')
           : t(`advice.${level}`)
-      const tooltip = t('tooltip', { zone: zoneTitle, size: sizeText, events: eventsText, advice })
+      const tooltip = contextKnown
+        ? t('tooltip.context', { zone: zoneTitle, size: sizeText, events: eventsText, percent: view.contextPercent, advice })
+        : t('tooltip', { zone: zoneTitle, size: sizeText, events: eventsText, advice })
 
       let distance = ''
       if (feedbackMode === 'smooth') {
@@ -723,14 +809,21 @@ window.__ModuleLoader__.load({
         distance = t('distance.danger')
       }
 
+      let contextDistance = ''
+      if (contextKnown && !feedbackActive && thresholds.context) {
+        if (level === 'safe') contextDistance = t('distance.context.safe', { n: Math.max(0, thresholds.context.gray - view.contextPercent) })
+        else if (level === 'gray') contextDistance = t('distance.context.gray', { n: Math.max(0, thresholds.context.red - view.contextPercent) })
+      }
+
       let driver = ''
       if (feedbackMode === 'smooth') {
         driver = t('driver.smooth')
       } else if (feedbackMode === 'laggy') {
         driver = t('driver.lag')
-      } else if (rawLevel !== 'safe' && Array.isArray(view.drivers)) {
-        if (view.drivers.length === 1) driver = t(`driver.${view.drivers[0]}`)
-        else if (view.drivers.length > 1) driver = t('driver.both')
+      } else if (rawLevel !== 'safe' && Array.isArray(view.drivers) && view.drivers.length > 0) {
+        driver = view.drivers.length === 1
+          ? t(`driver.${view.drivers[0]}`)
+          : view.drivers.length === 2 ? t('driver.both') : t('driver.multi')
       }
 
       const hasStats = stats && Number.isFinite(stats.turns) && Number.isFinite(stats.steps)
@@ -742,8 +835,9 @@ window.__ModuleLoader__.load({
           t('summary.advice', { advice }),
           t('summary.size', { value: sizeText, zone: zoneLabel(view.sizeLevel) }),
           t('summary.events', { value: eventsText, zone: zoneLabel(view.eventLevel) }),
-          distance,
         ]
+        if (contextKnown) lines.push(t('summary.context', { value: `${view.contextPercent}%`, used: formatTokens(view.contextUsed), window: formatTokens(view.contextWindow), zone: zoneLabel(view.contextLevel) }))
+        lines.push(distance)
         if (hasStats) lines.push(t('summary.stats', { turns: formatInt(stats.turns), steps: formatInt(stats.steps) }))
         lines.push(t('summary.disclaimer'))
         return lines.join('\n')
@@ -768,7 +862,7 @@ window.__ModuleLoader__.load({
         if (feedback && feedback.kind === kind && feedbackActive) {
           next = null
         } else {
-          next = { kind, bytes: view.bytes, events: view.events, at: Date.now() }
+          next = { kind, bytes: view.bytes, events: view.events, contextPercent: contextKnown ? view.contextPercent : undefined, at: Date.now() }
         }
         setFeedback(next)
         try {
@@ -911,8 +1005,26 @@ window.__ModuleLoader__.load({
               }),
               track: h(Track, { value: view.events, gray: thresholds.events.gray, red: thresholds.events.red, tone: view.eventLevel }),
             }),
+            contextKnown
+              ? h(Metric, {
+                label: t('metric.context'),
+                value: `${view.contextPercent}%`,
+                zoneLabel: zoneLabel(view.contextLevel),
+                zoneKey: view.contextLevel,
+                caption: `${contextTokens} · ${t('context.caption', { safe: formatThreshold(thresholds.context.gray), red: formatThreshold(thresholds.context.red) })}`,
+                track: h(Track, { value: view.contextPercent, gray: thresholds.context.gray, red: thresholds.context.red, tone: view.contextLevel }),
+              })
+              : h(Metric, {
+                label: t('metric.context'),
+                value: '—',
+                zoneLabel: t('badge.unavailable'),
+                zoneKey: 'safe',
+                caption: t('context.unavailable'),
+                track: null,
+              }),
           ),
           h('div', { className: 'sh-distance' }, distance),
+          contextDistance ? h('div', { className: 'sh-distance' }, contextDistance) : null,
           rawLevel === 'gray'
             ? h(
               'div',
@@ -1008,6 +1120,9 @@ window.__ModuleLoader__.load({
         smoothFeedbackValid,
         resolveEffectiveHealth,
         feedbackStorageKey,
+        contextOccupancy,
+        mergeContextZone,
+        formatTokens,
       },
       // 冷启动安全模式（对齐 task-capsule 的已验证写法）：模块不带 inject 列表，
       // 全部服务用 ctx.get() 取——ctx 属性代理会拦未声明的嵌套命名空间

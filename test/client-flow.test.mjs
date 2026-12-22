@@ -34,7 +34,11 @@ const {
   smoothFeedbackValid,
   resolveEffectiveHealth,
   feedbackStorageKey,
+  contextOccupancy,
+  mergeContextZone,
+  formatTokens,
 } = plugin.__test
+const plain = (value) => JSON.parse(JSON.stringify(value))
 
 const HEADER = { id: 'session-old', cwd: '/Users/x/proj', agentPreset: 'standard', createdAt: 1 }
 const EVENTS = [
@@ -380,4 +384,53 @@ test('回归：所有 hook 都在“投影不可用”早退之前调用（否�
   let m
   while ((m = hookPattern.exec(body))) found.push(m[1])
   assert.deepEqual(found, [], `早退之后仍有 hook 调用：${found.join(', ')}`)
+})
+
+test('上下文第三维：contextPressure 取百分比，缺失或为 0 窗口时不影响原档位', () => {
+  assert.equal(contextOccupancy(null), null)
+  assert.equal(contextOccupancy({}), null)
+  assert.equal(contextOccupancy({ pressureTokens: 500, contextWindow: 0 }), null)
+  assert.deepEqual(plain(contextOccupancy({ pressureTokens: 500, contextWindow: 1000 })), { percent: 50, used: 500, window: 1000 })
+  // projectedTokens（推算下一次请求的占用）优先于 pressureTokens，与 DSH 头部计量条口径一致
+  assert.deepEqual(plain(contextOccupancy({ pressureTokens: 500, projectedTokens: 720, contextWindow: 1000 })), { percent: 72, used: 720, window: 1000 })
+  assert.equal(contextOccupancy({ pressureTokens: 1200, contextWindow: 1000 }).percent, 100)
+})
+
+test('上下文第三维：与体量/事件取更严一档，并标出 drivers', () => {
+  const base = {
+    bytes: 1_000_000, events: 10, level: 'safe', sizeLevel: 'safe', eventLevel: 'safe', drivers: ['size', 'events'],
+    thresholds: { sizeMb: { gray: 20, red: 50 }, events: { gray: 2000, red: 5000 }, context: { gray: 50, red: 80 } },
+  }
+  const safe = plain(mergeContextZone(base, null))
+  assert.equal(safe.level, 'safe')
+  assert.equal(safe.contextPercent, null)
+  assert.equal(safe.contextLevel, 'safe')
+
+  const grayCtx = plain(mergeContextZone(base, { percent: 50, used: 500, window: 1000 }))
+  assert.equal(grayCtx.level, 'gray')
+  assert.equal(grayCtx.contextLevel, 'gray')
+  assert.deepEqual(grayCtx.drivers, ['context'])
+
+  const dangerCtx = plain(mergeContextZone(base, { percent: 81, used: 810, window: 1000 }))
+  assert.equal(dangerCtx.level, 'danger')
+  assert.equal(dangerCtx.contextLevel, 'danger')
+
+  const sizeGray = { ...base, level: 'gray', sizeLevel: 'gray', drivers: ['size'] }
+  const bothGray = plain(mergeContextZone(sizeGray, { percent: 60, used: 600, window: 1000 }))
+  assert.equal(bothGray.level, 'gray')
+  assert.deepEqual(bothGray.drivers, ['size', 'context'])
+
+  // 上下文 danger 压过 size 的 gray
+  const dangerByCtx = plain(mergeContextZone(sizeGray, { percent: 85, used: 850, window: 1000 }))
+  assert.equal(dangerByCtx.level, 'danger')
+  assert.deepEqual(dangerByCtx.drivers, ['context'])
+})
+
+test('体感反馈复评：上下文占比涨过确认时的 120% 也失效', () => {
+  const feedback = { kind: 'smooth', bytes: 10_240_000, events: 2316, contextPercent: 50, at: 1 }
+  const view = (contextPercent) => ({ level: 'gray', sizeLevel: 'gray', eventLevel: 'safe', bytes: 10_240_000, events: 2316, contextPercent, contextLevel: 'gray', contextUsed: 0, contextWindow: 100, thresholds: { sizeMb: { gray: 20, red: 50 }, events: { gray: 2000, red: 5000 }, context: { gray: 50, red: 80 } } })
+  assert.equal(smoothFeedbackValid(view(59), feedback), true)
+  assert.equal(smoothFeedbackValid(view(60), feedback), false)
+  assert.deepEqual(plain(resolveEffectiveHealth(view(60), feedback)), { level: 'gray', mode: 'raw', feedbackActive: false })
+  assert.deepEqual(plain(resolveEffectiveHealth(view(55), feedback)), { level: 'safe', mode: 'smooth', feedbackActive: true })
 })

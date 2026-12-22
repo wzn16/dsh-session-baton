@@ -21,18 +21,19 @@
 
 | 常见做法 | dsh-session-baton |
 |---|---|
-| 按 token 窗口占比 / 压缩次数 / 缓存命中率打分 | 量「这个会话本身有多重」：解压后日志体量 + 持久化事件数分三档（默认 20/50 MB、2,000/5,000 条，可配置） |
+| 只按 token 窗口占比 / 压缩次数 / 缓存命中率打分 | 也看上下文窗口占比（与 DSH 头部计量条同源），但**同时**量「这个会话本身有多重」：解压后日志体量 + 持久化事件数 + 上下文占比，三维取更严一档（默认 20/50 MB、2,000/5,000 条、50/80%，可配置） |
 | 红线一刀切，数字说了算 | **体感校准**：灰色区由你回答「当前仍流畅 / 已经有点卡」；说流畅就暂缓提醒，再涨约 20% 或进入危险区才重新提醒；说卡就直接升红 |
 | 给提示、把模板塞进输入框，剩下的你自己来 | **交接落到底**：本地确定性提炼出一份几 KB 的交接包（不调模型），新建同工作区同预设的会话 → 标题「交接 · 原标题」→ 投递并自动打开；投递失败只重试投递、不重复建会话 |
 | 只是提醒 | 旧会话原样保留；当前轮没结束时会拒绝交接，不会带走半截工作 |
 
 ## 为什么做它
 
-长会话越堆越大，切会话开始变慢、渲染越来越吃内存。但只看体积或事件数并不可靠：**同一个数字，有人已经卡，有人还很流畅。**
+长会话越堆越大，切会话开始变慢、渲染越来越吃内存；上下文窗口也会越填越满。但只看数字并不可靠：**同一个数字，有人已经卡，有人还很流畅。**
 
 这个插件把两件事分开：
 
 - **规模是预警信号**：解压后体积、持久化事件数继续测量、如实展示，但不再拿静态阈值直接宣判“你已经卡了”。
+- **上下文窗口是第三个刻度**：复用 DSH 头部同源的 `contextPressure` 投影读「已用 / 窗口」百分比（默认 50% 灰、80% 红）；没有用量数据时不参与定档。
 - **体感是校准信号**：灰色区一键选「当前仍流畅」或「已经有点卡」，状态立刻跟着你的真实感受走。
 
 真到收尾时，不用手工复制长对话：点「开启新会话」，它把目标、进度、文件与错误线索精炼成一份几 KB 的交接包交给新会话。
@@ -45,7 +46,7 @@
 
 点开后是详情浮层：
 
-- 会话体量（解压后）与事件条数，各自所在区间、刻度条与阈值说明
+- 会话体量（解压后）、事件条数、上下文窗口占比 3 条刻度，各自所在区间、刻度条与阈值说明
 - 当前档位由哪项指标决定；混合档位时每项单独着色
 - 距离下一档还有多少余量，或「仍流畅」反馈的复评条件
 - **实际体感**：`当前仍流畅` / `已经有点卡`
@@ -54,23 +55,24 @@
 
 ## 三档与体感校准
 
-原始规模档位：
+原始规模档位（三维，取最严一档）：
 
-| 档位 | 会话体量（解压后） | 事件条数 | 建议 |
-|---|---|---|---|
-| 安全区 | < 20 MB | 且 < 2,000 | 无感，放心用 |
-| 灰色区 | 20–50 MB | 或 2,000–5,000 | 规模进入提醒区：切换若仍流畅可以继续用，变慢就收尾交接 |
-| 危险区 | > 50 MB | 或 > 5,000 | 渲染内存可能涨到数 GB、明显卡顿——立即交接开新会话 |
+| 档位 | 会话体量（解压后） | 事件条数 | 上下文窗口占比 | 建议 |
+|---|---|---|---|---|
+| 安全区 | < 20 MB | 且 < 2,000 | 且 < 50% | 无感，放心用 |
+| 灰色区 | 20–50 MB | 或 2,000–5,000 | 或 50–80% | 进入提醒区：切换若仍流畅可以继续用，变慢就收尾交接 |
+| 危险区 | > 50 MB | 或 > 5,000 | 或 > 80% | 渲染内存可能涨到数 GB、明显卡顿——立即交接开新会话 |
 
-- 1 MB 按 1,000,000 字节计；两维分别定档，总体取更严的一档。
+- 1 MB 按 1,000,000 字节计；三维分别定档，总体取更严的一档。
 - 事件条数是持久化日志记录数（不含首行会话头），不是模型回复轮数；轮数、执行步数读取现有 `sessionStats` 作为副信息。
 - 体量来自每条已提交事件的紧凑 JSON 字节数加换行，再加会话头；与解压后的日志文件逐字节一致。
+- 上下文占比 = `(projectedTokens ?? pressureTokens) / contextWindow`，来自 DSH 内置 `contextPressure` 投影（与头部上下文计量条同源）；尚无用量数据时不参与定档，压缩后自动回落。
 
 **原始档位落入灰色区时，多一行「实际体感」：**
 
 | 你的选择 | 效果 |
 |---|---|
-| **当前仍流畅** | 本会话立即显示绿色「流畅」并暂缓提醒。记下当时体量和事件数；任一项再增长约 **20%**，或原始档位进入危险区，反馈失效并重新提醒 |
+| **当前仍流畅** | 本会话立即显示绿色「流畅」并暂缓提醒。记下当时体量、事件数与上下文占比；任一项再增长约 **20%**，或原始档位进入危险区，反馈失效并重新提醒 |
 | **已经有点卡** | 不等规模到危险线，直接升为红色危险区并建议立即交接 |
 | 再点一次已选项 | 撤销反馈，回到原始规模档位 |
 
@@ -154,9 +156,12 @@ config:
   events:
     gray: 2000
     red: 5000
+  context:
+    gray: 50
+    red: 80
 ```
 
-某一维非法（非数字、gray ≥ red 等）时仅该维回退默认值，不影响另一维。
+某一维非法（非数字、gray ≥ red 等）时仅该维回退默认值，不影响其它维。`context` 是百分比（0–100）。
 
 体感反馈的存在 localStorage，不写 Host 配置。清掉对应键或点按钮撤销即可回到纯规模档位。
 
@@ -179,14 +184,14 @@ cd dsh-session-baton
 node --test test/*.test.mjs
 ```
 
-28 项测试覆盖：
+31 项测试覆盖：
 
 | 文件 | 覆盖 |
 |---|---|
-| `test/health.test.mjs` | 状态投影、配置回退、阈值边界、真实会话字节对账 |
+| `test/health.test.mjs` | 状态投影、配置回退（含 context 百分比阈值）、阈值边界、真实会话字节对账 |
 | `test/handoff.test.mjs` | 交接包提炼、注入过滤、reasoning 隔离、长度上限、真实会话样本 |
 | `test/host.test.mjs` | Host 注册投影与 `/session-baton-handoff` 命令、未收尾拒绝、错误码 |
-| `test/client-flow.test.mjs` | 真实 `client.js` 工厂、新建/命名/投递/打开、投递失败幂等重试、体感合成与 120% 复评边界、apply 注册契约与 hook 顺序回归 |
+| `test/client-flow.test.mjs` | 真实 `client.js` 工厂、新建/命名/投递/打开、投递失败幂等重试、体感合成与 120% 复评边界、上下文第三维口径与合并、apply 注册契约与 hook 顺序回归 |
 
 ```text
 index.js              Host：sessionBaton 投影 + /session-baton-handoff 命令
@@ -200,7 +205,7 @@ assets/readme/        README 视觉
 
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)。当前 `0.3.2`：体感校准、短胶囊「开启新会话」、带上下文新建会话、28 项测试；修复重启/切会话后胶囊消失（hook 顺序）与嵌套 Remote 取服务方式。
+见 [CHANGELOG.md](CHANGELOG.md)。当前 `0.5.0`：三维健康度（体量 / 事件数 / 上下文窗口占比）、体感校准、短胶囊「开启新会话」、带上下文新建会话、31 项测试。
 
 ---
 
@@ -213,6 +218,7 @@ assets/readme/        README 视觉
 - Raw zones: safe, gray (reminder), danger. Gray copy is a heads-up, not a claim that the session is already slow.
 - In the gray zone you can answer how it actually feels: **Still smooth** turns this session green (“Smooth”) until either metric grows ~20% or the raw zone reaches danger; **A bit laggy** raises it to danger immediately. Feedback is stored per session in localStorage.
 - **开启新会话 / Open new session** distills the current session locally into a compact handoff (goals, recent intents, prior compaction summaries, final assistant replies, touched paths, commands, failed tool calls, source index) without an extra model call, creates a fresh session in the same workspace/preset, delivers the handoff as its first message, and opens it. The old session is left untouched. Failed delivery is retried idempotently without creating a duplicate session.
+- Adds a third axis from DSH's built-in `contextPressure` projection: context-window occupancy (defaults 50% gray / 80% red), merged with size and event count by the strictest zone.
 - No npm package, no build step, zero runtime dependencies. Install from GitHub via the DSH Plugins page (`github:wzn16/dsh-session-baton`) or clone and add the local directory.
 - Requires DSH `^0.3.0-rc.4` and Node.js >= 22. See [CHANGELOG.md](CHANGELOG.md) for the release history.
 

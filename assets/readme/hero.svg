@@ -9,7 +9,7 @@
   <text x="62" y="142" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="48" font-weight="750" letter-spacing="-1" fill="#F0F6FC">dsh-session-baton</text>
   <text x="64" y="208" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="32" font-weight="650" fill="#F0F6FC">体感校准的健康度胶囊</text>
   <text x="64" y="252" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="30" font-weight="600" fill="#C9D1D9">该换时，一键带着上下文开新会话</text>
-  <text x="64" y="304" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="20" fill="#8B949E">顶部三态胶囊 · 体感校准 · 本地交接包 · 零运行时依赖</text>
+  <text x="64" y="304" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="20" fill="#8B949E">顶部三态胶囊 · 上下文占比 · 体感校准 · 本地交接包</text>
 
   <!-- Three-zone motif -->
   <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB',sans-serif" font-size="21" font-weight="600">

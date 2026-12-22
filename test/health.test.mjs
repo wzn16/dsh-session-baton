@@ -22,11 +22,11 @@ const DEFAULTS = normalizeConfig(undefined).thresholds
 
 test('配置归一：默认值、自定义值、非法值按维回退', () => {
   const none = normalizeConfig(undefined)
-  assert.deepEqual(none.thresholds, { sizeMb: { gray: 20, red: 50 }, events: { gray: 2000, red: 5000 } })
+  assert.deepEqual(none.thresholds, { sizeMb: { gray: 20, red: 50 }, events: { gray: 2000, red: 5000 }, context: { gray: 50, red: 80 } })
   assert.equal(none.warnings.length, 0)
 
-  const custom = normalizeConfig({ sizeMb: { gray: 10, red: 30 }, events: { gray: 100, red: 300 } })
-  assert.deepEqual(custom.thresholds, { sizeMb: { gray: 10, red: 30 }, events: { gray: 100, red: 300 } })
+  const custom = normalizeConfig({ sizeMb: { gray: 10, red: 30 }, events: { gray: 100, red: 300 }, context: { gray: 40, red: 90 } })
+  assert.deepEqual(custom.thresholds, { sizeMb: { gray: 10, red: 30 }, events: { gray: 100, red: 300 }, context: { gray: 40, red: 90 } })
 
   const badSize = normalizeConfig({ sizeMb: { gray: 60, red: 50 }, events: { gray: 100, red: 300 } })
   assert.deepEqual(badSize.thresholds.sizeMb, DEFAULT_THRESHOLDS.sizeMb)
@@ -36,6 +36,13 @@ test('配置归一：默认值、自定义值、非法值按维回退', () => {
   const badEvents = normalizeConfig({ events: { gray: 2000.5, red: 5000 } })
   assert.deepEqual(badEvents.thresholds.events, DEFAULT_THRESHOLDS.events)
   assert.equal(badEvents.warnings.length, 1)
+
+  // 上下文占比阈值是百分比：0 < gray < red <= 100
+  const goodContext = normalizeConfig({ context: { gray: 40, red: 90 } })
+  assert.deepEqual(goodContext.thresholds.context, { gray: 40, red: 90 })
+  const badContext = normalizeConfig({ context: { gray: 60, red: 120 } })
+  assert.deepEqual(badContext.thresholds.context, DEFAULT_THRESHOLDS.context)
+  assert.equal(badContext.warnings.length, 1)
 })
 
 test('单维分档边界：等于下限进灰、等于上限仍灰、严格大于才危险', () => {
@@ -112,5 +119,7 @@ for (const sample of CALIBRATION) {
     assert.equal(state.events, expectedEvents)
     const view = buildView(state, DEFAULTS)
     viewSchema.parse(view)
+    assert.deepEqual(view.thresholds.context, { gray: 50, red: 80 })
+    assert.throws(() => viewSchema.parse({ ...view, thresholds: { ...view.thresholds, context: { gray: 80, red: 50 } } }), TypeError)
   })
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 — 2026-12-22
+
+**加上第三维：上下文窗口占比（token / window）**——把之前的弱项补上。
+
+- 读 DSH 内置 `contextPressure` 投影（与会话头部上下文计量条同源）：`(projectedTokens ?? pressureTokens) / contextWindow`，默认 50% 灰、80% 红（`config.context: {gray, red}`，百分比 0–100），与体量、事件数**三维取更严一档**。
+- 浮层新增第三条刻度「上下文窗口 37% · 371.4k / 1.0M tokens · 安全 < 50% · 灰色 50–80% · 危险 > 80%」；tooltip / 复制摘要 / driver 文案同步带上；无请求用量数据时显示「尚无用量数据」且不参与定档。
+- 体感校准覆盖上下文：灰区点「当前仍流畅」会记下当时占比，占比再涨约 20% 也触发重新提醒。
+- 宿主侧 `thresholds.context` 进 view 与 schema 校验（STATE_VERSION 2）。
+- 新增 3 项测试（共 31 项）：context 百分比口径、三维合并 drivers、上下文 120% 复评。
 ## 0.4.0 — 2026-12-22
 
 **改名 + 重新定位**：`dsh-session-health` → **`dsh-session-baton`（会话接力 / Session Baton）**。`dsh-session-health` 这个名字在 GitHub 有 6 个同名仓库、npm 也被占，且好几个都是「会话健康度」插件；改名后主打我们独有的两点：**体感校准** + **本地交接包一键换新会话（零模型调用）**。

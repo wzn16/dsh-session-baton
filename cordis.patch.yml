@@ -10,3 +10,6 @@
         events:
           gray: 2000
           red: 5000
+        context:
+          gray: 50
+          red: 80
