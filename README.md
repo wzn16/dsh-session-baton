@@ -6,12 +6,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3FB950?style=flat-square" alt="License MIT"></a>
   <img src="https://img.shields.io/badge/DSH-^0.3.0--rc.4-58A6FF?style=flat-square" alt="DSH ^0.3.0-rc.4">
   <img src="https://img.shields.io/badge/runtime%20dependencies-0-D29922?style=flat-square" alt="零运行时依赖">
+  <a href="https://www.npmjs.com/package/dsh-session-baton"><img src="https://img.shields.io/npm/v/dsh-session-baton?style=flat-square" alt="npm version"></a>
   <a href="https://github.com/wzn16/dsh-session-baton/releases"><img src="https://img.shields.io/github/v/release/wzn16/dsh-session-baton?style=flat-square" alt="GitHub release"></a>
 </p>
 
 **dsh-session-baton（会话接力 / Session Baton）** 是一个 DeepSeek Harness（DSH）会话插件：顶部一枚三态胶囊告诉你这个会话还能不能继续，灰色区/危险区由你的实际体感（「当前仍流畅」/「已经有点卡」）校准提醒；该换时点「开启新会话」，**本地提炼交接包 → 直接新建并打开一个带着上下文的新会话**（零模型调用，沿用原工作区与预设）。
 
-> 不发布 npm，不依赖外部服务。克隆或通过 `github:` 地址安装即可使用。
+> 已发布 npm：[`dsh-session-baton`](https://www.npmjs.com/package/dsh-session-baton)（当前 v0.6.1）；也可通过 `github:` 地址或本地目录安装。不依赖任何外部服务。
 
 ---
 
@@ -114,25 +115,27 @@ flowchart LR
 - **新会话会正常调用模型**：打包零模型调用，但新会话收到第一条消息后会按正常流程回复。
 - 旧会话保持原样；不自动归档、不删除、不压缩。旧会话日志只会多出这次命令的少量生命周期事件。
 
-## 安装（GitHub，无需 npm）
+## 安装（npm / GitHub）
 
-**方式一：DSH 插件面板**
+**方式一：npm（推荐）**
 
-在 DSH 的 **插件 → 添加插件** 中填入 GitHub 地址：
+在 DSH 的 **插件 → 添加插件** 中填包名：
+
+```text
+dsh-session-baton
+```
+
+或指定版本 `dsh-session-baton@0.6.1`；npm 页面：https://www.npmjs.com/package/dsh-session-baton 。安装后按提示重载或重启 DSH。
+
+**方式二：DSH 插件面板填 GitHub 地址**
 
 ```text
 github:wzn16/dsh-session-baton
 ```
 
-或完整 URL：
+或完整 URL：`https://github.com/wzn16/dsh-session-baton`。DSH 会通过 Git 安装这个包并读取 `package.json` 里的 `dsh.bundle.patch`。安装后按提示重载或重启 DSH。
 
-```text
-https://github.com/wzn16/dsh-session-baton
-```
-
-DSH 会通过 Git 安装这个包并读取 `package.json` 里的 `dsh.bundle.patch`，不需要 npm 上有这个包。安装后按提示重载或重启 DSH。
-
-**方式二：克隆后从本地目录安装**
+**方式三：克隆后从本地目录安装**
 
 ```sh
 git clone https://github.com/wzn16/dsh-session-baton.git
@@ -207,7 +210,7 @@ assets/readme/        README 视觉
 
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)。当前 `0.6.0`：三维健康度（体量 / 事件数 / 上下文窗口占比）、体感校准（灰区+危险区）、短胶囊「开启新会话」、带上下文新建会话、33 项测试。
+见 [CHANGELOG.md](CHANGELOG.md)。当前 `0.6.1`：三维健康度（体量 / 事件数 / 上下文窗口占比）、体感校准（灰区+危险区）、短胶囊「开启新会话」、带上下文新建会话、33 项测试。
 
 ---
 
@@ -221,7 +224,7 @@ assets/readme/        README 视觉
 - In the gray or danger zone you can answer how it actually feels: **Still smooth** turns this session green (“Smooth”) until a metric grows ~20% (so you can vouch for a session whose numbers say danger when it doesn't feel slow yet); **A bit laggy** raises it to danger immediately. Feedback is stored per session in localStorage.
 - **开启新会话 / Open new session** distills the current session locally into a compact handoff (goals, recent intents, prior compaction summaries, final assistant replies, touched paths, commands, failed tool calls, source index) without an extra model call, creates a fresh session in the same workspace/preset, delivers the handoff as its first message, and opens it. The old session is left untouched. Failed delivery is retried idempotently without creating a duplicate session.
 - Adds a third axis from DSH's built-in `contextPressure` projection: context-window occupancy (defaults 50% gray / 80% red), merged with size and event count by the strictest zone.
-- No npm package, no build step, zero runtime dependencies. Install from GitHub via the DSH Plugins page (`github:wzn16/dsh-session-baton`) or clone and add the local directory.
+- On npm as [`dsh-session-baton`](https://www.npmjs.com/package/dsh-session-baton) (v0.6.1), no build step, zero runtime dependencies. Install via the DSH Plugins page by package name `dsh-session-baton`, from GitHub (`github:wzn16/dsh-session-baton`), or clone and add the local directory.
 - Requires DSH `^0.3.0-rc.4` and Node.js >= 22. See [CHANGELOG.md](CHANGELOG.md) for the release history.
 
 </details>
