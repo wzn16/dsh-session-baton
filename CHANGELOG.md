@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 — 2026-12-22
+
+**改名 + 重新定位**：`dsh-session-health` → **`dsh-session-baton`（会话接力 / Session Baton）**。`dsh-session-health` 这个名字在 GitHub 有 6 个同名仓库、npm 也被占，且好几个都是「会话健康度」插件；改名后主打我们独有的两点：**体感校准** + **本地交接包一键换新会话（零模型调用）**。
+
+- 包名、插件 id（`session-baton`）、投影名（`sessionBaton`）、命令名（`/session-baton-handoff`）、slot id、locale 命名空间、localStorage 前缀（`dsh-session-baton.feedback.*`）、模块 loader id 全部同步改名。
+- 投影名从 `sessionHealth` 改为 `sessionBaton`，避免与其它会话健康插件撞投影名。
+- README 首页、hero 图、package 描述、插件管理页文案按新定位重写，并新增「为什么不叫它又一个会话健康度插件」对照表。
+- 升级注意：旧插件行 `include:session-health` 需先停用/移除，再安装新包（插件 id 变了）。
+
 ## 0.3.2 — 2026-12-21
 
 - 修复重启/切换会话后顶部胶囊消失：`HealthWidget` 曾在「投影暂不可用」早退之后才调用 `useWorkspaces`，导致两次渲染 hook 数不一致，React 抛错把槽位条目 abdicate（`active:false`）。已把该 hook 移到所有早退之前，并加回归测试。

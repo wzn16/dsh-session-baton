@@ -1,16 +1,16 @@
 /**
- * dsh-session-health / 宿主半。
+ * dsh-session-baton / 宿主半。
  *
- * 1. 注册 `sessionHealth` 投影：每条已提交的会话事件只做一次字节数与条数累加，
+ * 1. 注册 `sessionBaton` 投影：每条已提交的会话事件只做一次字节数与条数累加，
  *    再由 DSH 投影通道推给 Client。只读日志、不轮询文件，也不写会话。
- * 2. 注册 `/session-health-handoff` 命令：把当前会话的已提交事件提炼成精炼交接包，
+ * 2. 注册 `/session-baton-handoff` 命令：把当前会话的已提交事件提炼成精炼交接包，
  *    返回给浮层里的「带着上下文开新会话」按钮。命令本身不建会话、不调用模型。
  */
 
 import { createHealthProjection, normalizeConfig } from './lib/health.js'
 import { buildHandoff, hasOpenTurn } from './lib/handoff.js'
 
-export const name = 'session-health'
+export const name = 'session-baton'
 export const inject = ['sessionProjections', 'commands']
 
 /**
@@ -21,12 +21,12 @@ export async function apply(ctx, config = {}) {
   const { thresholds, warnings } = normalizeConfig(config)
   for (const warning of warnings) {
     const logger = ctx.logger || ctx.get?.('logger')
-    if (typeof logger?.warn === 'function') logger.warn(`[session-health] ${warning}`)
+    if (typeof logger?.warn === 'function') logger.warn(`[session-baton] ${warning}`)
   }
   await ctx.sessionProjections.register(createHealthProjection(thresholds))
 
   ctx.commands.register({
-    name: 'session-health-handoff',
+    name: 'session-baton-handoff',
     description: '把当前会话提炼成精炼交接包（本地只读，不调用模型，不创建会话）',
     recordInput: false,
     handler: async (invocation) => {

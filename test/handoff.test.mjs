@@ -85,7 +85,7 @@ test('提炼标题、压缩摘要、助手可见文本、工作集与错误，�
 
 test('生成带机器可读信封的交接包，新会话提示可直接携带', () => {
   const text = buildHandoff(HEADER, fixture(), { now: NOW })
-  assert.ok(text.startsWith('<!-- session-health-handoff: '))
+  assert.ok(text.startsWith('<!-- session-baton-handoff: '))
   assert.ok(text.includes('# 会话交接包'))
   assert.ok(text.includes('最初诉求：把登录页的报错修掉'))
   assert.ok(text.includes('/Users/x/proj/src/login.js'))
@@ -127,7 +127,7 @@ test('open turn 检测与损坏信封', () => {
   assert.equal(hasOpenTurn(open), true)
   assert.equal(hasOpenTurn(fixture()), false)
   assert.equal(parseHandoffEnvelope('没有信封'), null)
-  assert.equal(parseHandoffEnvelope('<!-- session-health-handoff: {bad} -->'), null)
+  assert.equal(parseHandoffEnvelope('<!-- session-baton-handoff: {bad} -->'), null)
   const tricky = buildHandoff({ ...HEADER, cwd: '/tmp/a-->b' }, fixture(), { now: NOW })
   assert.equal(parseHandoffEnvelope(tricky).cwd, '/tmp/a-->b')
 })
@@ -148,6 +148,6 @@ test('真实会话样本：能提炼出当前目标、最近结论与已触及�
   const summary = summarizeSession(events, header)
   assert.ok(summary.title.length > 0)
   assert.ok(summary.recentAssistant.length > 0)
-  assert.ok(summary.recentFiles.some((p) => p.includes('dsh-session-health')))
+  assert.ok(summary.recentFiles.some((p) => p.includes('dsh-session-')))  // 改名前后目录都匹配
   assert.ok(handoff.includes('会话交接包'))
 })

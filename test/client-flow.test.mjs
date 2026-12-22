@@ -14,7 +14,7 @@ function loadClientPlugin() {
   let captured
   const window = { __ModuleLoader__: { load(definition) { captured = definition } } }
   vm.runInNewContext(source, { window, crypto: globalThis.crypto, console })
-  assert.equal(captured.id, 'dsh-session-health')
+  assert.equal(captured.id, 'dsh-session-baton')
   const react = { createElement() {}, useState() {}, useRef() {}, useEffect() {}, useCallback() {}, useId() {} }
   const plugin = captured.factory((name) => {
     assert.equal(name, 'react')
@@ -119,7 +119,7 @@ test('成功路径：取交接包 → 同工作区同预设新建 → 命名 →
   assert.equal(result.opened, true)
   assert.deepEqual(calls.phases.map((p) => p.phase), ['packing', 'creating', 'prompting', 'opening', 'done'])
   assert.equal(calls.commands.length, 1)
-  assert.equal(calls.commands[0].line, '/session-health-handoff')
+  assert.equal(calls.commands[0].line, '/session-baton-handoff')
   assert.equal(calls.create.length, 1)
   const create = calls.create[0]
   assert.match(create.sessionId, /^session-[0-9a-f-]{36}$/)
@@ -132,7 +132,7 @@ test('成功路径：取交接包 → 同工作区同预设新建 → 命名 →
   const prompt = calls.prompt[0]
   assert.equal(prompt.sessionId, create.sessionId)
   assert.equal(prompt.mode, 'queue')
-  assert.match(prompt.requestId, /^session-health-handoff-/)
+  assert.match(prompt.requestId, /^session-baton-handoff-/)
   assert.equal(prompt.content.length, 1)
   assert.equal(prompt.content[0].type, 'text')
   assert.ok(prompt.content[0].text.includes('INTRO'))
@@ -316,7 +316,7 @@ test('体感反馈：“已经有点卡”在灰色区直接升为危险；无�
   assert.deepEqual(plain(resolveEffectiveHealth(gray, { kind: 'smooth' })), { level: 'gray', mode: 'raw', feedbackActive: false })
   assert.equal(smoothFeedbackValid(gray, { kind: 'smooth', bytes: 'bad', events: 1 }), false)
   // 反馈按会话隔离存储
-  assert.equal(feedbackStorageKey('session-a'), 'dsh-session-health.feedback.session-a')
+  assert.equal(feedbackStorageKey('session-a'), 'dsh-session-baton.feedback.session-a')
   assert.notEqual(feedbackStorageKey('session-a'), feedbackStorageKey('session-b'))
 })
 
@@ -344,10 +344,10 @@ test('apply：不依赖模块级 inject 列表，服务全部经 ctx.get(name) �
   plugin.apply(ctx)
   assert.deepEqual(calls.injectSlot, ['conversation.session.header.utilities'])
   assert.equal(localeDicts.length, 1)
-  assert.equal(localeDicts[0].ns, 'dsh-session-health')
+  assert.equal(localeDicts[0].ns, 'dsh-session-baton')
   const reg = calls.registered[0]
   assert.equal(reg.options.name, 'conversation.session.header.utilities')
-  assert.equal(reg.options.id, 'dsh-session-health')
+  assert.equal(reg.options.id, 'dsh-session-baton')
   assert.equal(reg.options.order, 4)
   const injected = reg.options.inject()
   assert.equal(injected.remote.session, fakeSession)

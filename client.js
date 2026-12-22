@@ -1,17 +1,17 @@
 /**
- * dsh-session-health / 客户端半。
+ * dsh-session-baton / 客户端半。
  *
  * 顶部右侧工具区的一枚紧凑胶囊 + 点开后的详情浮层。数据全部来自宿主
- * `sessionHealth` 投影；Client 不读日志、不自己数事件、不写 DOM。
+ * `sessionBaton` 投影；Client 不读日志、不自己数事件、不写 DOM。
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-session-health',
+  id: 'dsh-session-baton',
   factory(require) {
     const React = require('react')
     const h = React.createElement
     const { useState, useRef, useEffect, useCallback, useId } = React
 
-    const NS = 'dsh-session-health'
+    const NS = 'dsh-session-baton'
     const BYTES_PER_MB = 1_000_000
 
     const ZH = {
@@ -319,7 +319,7 @@ window.__ModuleLoader__.load({
       return Math.round(n).toLocaleString('en-US')
     }
 
-    const HANDOFF_MARKER_PREFIX = '<!-- session-health-handoff: '
+    const HANDOFF_MARKER_PREFIX = '<!-- session-baton-handoff: '
     const HANDOFF_MARKER_SUFFIX = ' -->'
 
     function parseHandoffMeta(text) {
@@ -379,7 +379,7 @@ window.__ModuleLoader__.load({
     }
 
     const FEEDBACK_GROWTH = 0.2
-    const FEEDBACK_KEY_PREFIX = 'dsh-session-health.feedback.'
+    const FEEDBACK_KEY_PREFIX = 'dsh-session-baton.feedback.'
     const EMPTY_ITEMS = Object.freeze([])
 
     function feedbackStorageKey(sessionId) {
@@ -446,7 +446,7 @@ window.__ModuleLoader__.load({
       try {
         if (!created) {
           onPhase({ phase: 'packing', reason: '', newId: '', opened: false })
-          const execution = unwrapRemote(await remote.commands.execute(sessionId, '/session-health-handoff', []))
+          const execution = unwrapRemote(await remote.commands.execute(sessionId, '/session-baton-handoff', []))
           const handoffText = readHandoffFromExecution(execution)
           const meta = parseHandoffMeta(handoffText) || {}
           created = {
@@ -454,7 +454,7 @@ window.__ModuleLoader__.load({
             meta,
             handoffText,
             sessionId: `session-${randomId()}`,
-            requestId: `session-health-handoff-${randomId()}`,
+            requestId: `session-baton-handoff-${randomId()}`,
           }
           createdRef.current = created
 
@@ -570,7 +570,7 @@ window.__ModuleLoader__.load({
 
     function HealthWidget(props) {
       const { useProjection, useDocumentPortal, t, remote, uiWorkspace, useWorkspaces, sessionId } = props
-      const view = useProjection('sessionHealth')
+      const view = useProjection('sessionBaton')
       const stats = useProjection('sessionStats')
       const [open, setOpen] = useState(false)
       const [pos, setPos] = useState({ top: 48, right: 12 })
@@ -1024,11 +1024,11 @@ window.__ModuleLoader__.load({
         const slots = get('slots')
         const locale = get('locale')
         if (locale && typeof locale.register === 'function') {
-          ctx.effect(() => locale.register(NS, { zh: ZH, en: EN }), 'dsh-session-health: dictionaries')
+          ctx.effect(() => locale.register(NS, { zh: ZH, en: EN }), 'dsh-session-baton: dictionaries')
         }
         if (!slots || typeof slots.inject !== 'function') {
           const warn = (ctx.logger && typeof ctx.logger.warn === 'function' && ctx.logger.warn) || console.warn
-          warn('[session-health] slots 服务不可用，顶部胶囊未注册')
+          warn('[session-baton] slots 服务不可用，顶部胶囊未注册')
           return
         }
         const uiWorkspace = get('uiWorkspace')
@@ -1040,7 +1040,7 @@ window.__ModuleLoader__.load({
         }
         slots.inject('conversation.session.header.utilities', () => slots.register({
           name: 'conversation.session.header.utilities',
-          id: 'dsh-session-health',
+          id: 'dsh-session-baton',
           order: 4,
           locale: NS,
           inject: () => ({ remote, uiWorkspace }),

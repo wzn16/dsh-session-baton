@@ -1,8 +1,8 @@
 {
-  "name": "dsh-session-health",
-  "version": "0.3.2",
+  "name": "dsh-session-baton",
+  "version": "0.4.0",
   "type": "module",
-  "description": "DSH 会话健康度插件：顶部三态胶囊、体感校准、本地交接包与带上下文开启新会话。",
+  "description": "DSH 会话接力插件：体感校准的会话健康度胶囊（三态）+ 本地交接包一键换新会话（零模型调用）。A feel-calibrated session health pill with one-click local handoff to a new session.",
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
@@ -45,15 +45,17 @@
     "deepseek-harness",
     "cordis",
     "session-health",
-    "handoff"
+    "handoff",
+    "session-baton",
+    "session"
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/wzn16/dsh-session-health.git"
+    "url": "git+https://github.com/wzn16/dsh-session-baton.git"
   },
-  "homepage": "https://github.com/wzn16/dsh-session-health#readme",
+  "homepage": "https://github.com/wzn16/dsh-session-baton#readme",
   "bugs": {
-    "url": "https://github.com/wzn16/dsh-session-health/issues"
+    "url": "https://github.com/wzn16/dsh-session-baton/issues"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"

@@ -1,19 +1,30 @@
 <p align="center">
-  <img src="assets/readme/hero.svg" width="100%" alt="dsh-session-health：在 DSH 会话顶部显示健康度胶囊，用体感校准风险，并能本地提炼交接包后开启新会话">
+  <img src="assets/readme/hero.svg" width="100%" alt="dsh-session-baton：在 DSH 会话顶部显示健康度胶囊，用体感校准风险，并能本地提炼交接包后开启新会话">
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3FB950?style=flat-square" alt="License MIT"></a>
   <img src="https://img.shields.io/badge/DSH-^0.3.0--rc.4-58A6FF?style=flat-square" alt="DSH ^0.3.0-rc.4">
   <img src="https://img.shields.io/badge/runtime%20dependencies-0-D29922?style=flat-square" alt="零运行时依赖">
-  <a href="https://github.com/wzn16/dsh-session-health/releases"><img src="https://img.shields.io/github/v/release/wzn16/dsh-session-health?style=flat-square" alt="GitHub release"></a>
+  <a href="https://github.com/wzn16/dsh-session-baton/releases"><img src="https://img.shields.io/github/v/release/wzn16/dsh-session-baton?style=flat-square" alt="GitHub release"></a>
 </p>
 
-**dsh-session-health** 是一个 DeepSeek Harness（DSH）会话插件：在会话顶部放一枚三态胶囊，告诉你这个会话该继续用、留意规模，还是该收尾交接；并结合你的实际体感校准提醒。真到要换的时候，一键在本地提炼交接包，开启一个带着上下文的新会话。
+**dsh-session-baton（会话接力 / Session Baton）** 是一个 DeepSeek Harness（DSH）会话插件：顶部一枚三态胶囊告诉你这个会话还能不能继续，灰色区由你的实际体感（「当前仍流畅」/「已经有点卡」）校准提醒；该换时点「开启新会话」，**本地提炼交接包 → 直接新建并打开一个带着上下文的新会话**（零模型调用，沿用原工作区与预设）。
 
 > 不发布 npm，不依赖外部服务。克隆或通过 `github:` 地址安装即可使用。
 
 ---
+
+## 为什么不叫它「又一个会话健康度插件」
+
+同样叫 session health 的插件已经不少：会话文件帧诊断、按模型上下文窗口算分的侧栏灯、上下文健康卡片、给 prompt 的交接模板……这个插件的重点不是「算一个分」，而是两件别人没做的事：
+
+| 常见做法 | dsh-session-baton |
+|---|---|
+| 按 token 窗口占比 / 压缩次数 / 缓存命中率打分 | 量「这个会话本身有多重」：解压后日志体量 + 持久化事件数分三档（默认 20/50 MB、2,000/5,000 条，可配置） |
+| 红线一刀切，数字说了算 | **体感校准**：灰色区由你回答「当前仍流畅 / 已经有点卡」；说流畅就暂缓提醒，再涨约 20% 或进入危险区才重新提醒；说卡就直接升红 |
+| 给提示、把模板塞进输入框，剩下的你自己来 | **交接落到底**：本地确定性提炼出一份几 KB 的交接包（不调模型），新建同工作区同预设的会话 → 标题「交接 · 原标题」→ 投递并自动打开；投递失败只重试投递、不重复建会话 |
+| 只是提醒 | 旧会话原样保留；当前轮没结束时会拒绝交接，不会带走半截工作 |
 
 ## 为什么做它
 
@@ -65,7 +76,7 @@
 
 例：10.24 MB / 2,316 条事件原本为灰色；点「当前仍流畅」后变绿「流畅」，到约 2,780 条事件或约 12.3 MB 时才重新提醒。
 
-反馈按 `sessionId` 存在本机 localStorage（`dsh-session-health.feedback.<sessionId>`），不影响其它会话或其它机器，也不写会话日志。原始安全区和危险区不显示反馈行。
+反馈按 `sessionId` 存在本机 localStorage（`dsh-session-baton.feedback.<sessionId>`），不影响其它会话或其它机器，也不写会话日志。原始安全区和危险区不显示反馈行。
 
 ## 开启新会话：带上下文，但不是把垃圾一起搬走
 
@@ -108,13 +119,13 @@ flowchart LR
 在 DSH 的 **插件 → 添加插件** 中填入 GitHub 地址：
 
 ```text
-github:wzn16/dsh-session-health
+github:wzn16/dsh-session-baton
 ```
 
 或完整 URL：
 
 ```text
-https://github.com/wzn16/dsh-session-health
+https://github.com/wzn16/dsh-session-baton
 ```
 
 DSH 会通过 Git 安装这个包并读取 `package.json` 里的 `dsh.bundle.patch`，不需要 npm 上有这个包。安装后按提示重载或重启 DSH。
@@ -122,12 +133,12 @@ DSH 会通过 Git 安装这个包并读取 `package.json` 里的 `dsh.bundle.pat
 **方式二：克隆后从本地目录安装**
 
 ```sh
-git clone https://github.com/wzn16/dsh-session-health.git
+git clone https://github.com/wzn16/dsh-session-baton.git
 ```
 
 然后在 **插件 → 添加插件** 选择克隆下来的目录，或让宿主 `plugin_manager install_bundle` 指向该绝对路径。
 
-**装完确认**：会话顶部右侧出现 `● 安全 / ● 灰色 / ● 危险` 胶囊；点开能看到体量与事件条数两行刻度；插件管理页显示「会话健康度」。
+**装完确认**：会话顶部右侧出现 `● 安全 / ● 灰色 / ● 危险` 胶囊；点开能看到体量与事件条数两行刻度；插件管理页显示「会话接力 · Session Baton」。
 
 > 要求：DSH `^0.3.0-rc.4`（本机实测版本 `0.3.0-rc.4`），Node.js >= 22。宿主 API 仍处 rc 阶段，升级 DSH 后建议先跑测试并实际点开一次浮层。
 
@@ -163,8 +174,8 @@ config:
 零运行时依赖、零构建步骤：Host 是 ESM，Client 直接用 DSH Client Module Loader 注册到 `conversation.session.header.utilities` 槽位。
 
 ```sh
-git clone https://github.com/wzn16/dsh-session-health.git
-cd dsh-session-health
+git clone https://github.com/wzn16/dsh-session-baton.git
+cd dsh-session-baton
 node --test test/*.test.mjs
 ```
 
@@ -174,11 +185,11 @@ node --test test/*.test.mjs
 |---|---|
 | `test/health.test.mjs` | 状态投影、配置回退、阈值边界、真实会话字节对账 |
 | `test/handoff.test.mjs` | 交接包提炼、注入过滤、reasoning 隔离、长度上限、真实会话样本 |
-| `test/host.test.mjs` | Host 注册投影与 `/session-health-handoff` 命令、未收尾拒绝、错误码 |
+| `test/host.test.mjs` | Host 注册投影与 `/session-baton-handoff` 命令、未收尾拒绝、错误码 |
 | `test/client-flow.test.mjs` | 真实 `client.js` 工厂、新建/命名/投递/打开、投递失败幂等重试、体感合成与 120% 复评边界、apply 注册契约与 hook 顺序回归 |
 
 ```text
-index.js              Host：sessionHealth 投影 + /session-health-handoff 命令
+index.js              Host：sessionBaton 投影 + /session-baton-handoff 命令
 lib/health.js         阈值、字节口径、分档纯函数
 lib/handoff.js        本地会话交接包提炼
 client.js             Client：顶部胶囊、详情浮层、体感反馈、交接流程
@@ -196,13 +207,13 @@ assets/readme/        README 视觉
 <details>
 <summary><strong>English overview</strong></summary>
 
-**dsh-session-health** is a DeepSeek Harness plugin that adds a compact session-health pill to the conversation header.
+**dsh-session-baton** is a DeepSeek Harness plugin that adds a compact session-health pill to the conversation header.
 
 - Measures decompressed durable log size and event count incrementally from committed events.
 - Raw zones: safe, gray (reminder), danger. Gray copy is a heads-up, not a claim that the session is already slow.
 - In the gray zone you can answer how it actually feels: **Still smooth** turns this session green (“Smooth”) until either metric grows ~20% or the raw zone reaches danger; **A bit laggy** raises it to danger immediately. Feedback is stored per session in localStorage.
 - **开启新会话 / Open new session** distills the current session locally into a compact handoff (goals, recent intents, prior compaction summaries, final assistant replies, touched paths, commands, failed tool calls, source index) without an extra model call, creates a fresh session in the same workspace/preset, delivers the handoff as its first message, and opens it. The old session is left untouched. Failed delivery is retried idempotently without creating a duplicate session.
-- No npm package, no build step, zero runtime dependencies. Install from GitHub via the DSH Plugins page (`github:wzn16/dsh-session-health`) or clone and add the local directory.
+- No npm package, no build step, zero runtime dependencies. Install from GitHub via the DSH Plugins page (`github:wzn16/dsh-session-baton`) or clone and add the local directory.
 - Requires DSH `^0.3.0-rc.4` and Node.js >= 22. See [CHANGELOG.md](CHANGELOG.md) for the release history.
 
 </details>

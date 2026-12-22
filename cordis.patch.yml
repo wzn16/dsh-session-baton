@@ -1,8 +1,8 @@
-# dsh 会话健康度插件（Host + Client 同包）。
+# dsh 会话接力（dsh-session-baton）插件（Host + Client 同包）。
 # 阈值可改；两项都显示各自档位，总体取更严的一档。
 - insert:
-    - id: session-health
-      name: dsh-session-health
+    - id: session-baton
+      name: dsh-session-baton
       config:
         sizeMb:
           gray: 20

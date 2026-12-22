@@ -28,13 +28,13 @@ async function setup() {
 }
 
 test('宿主注册健康度投影与交接命令', async () => {
-  assert.equal(name, 'session-health')
+  assert.equal(name, 'session-baton')
   assert.deepEqual(inject, ['sessionProjections', 'commands'])
   const { projections, commands, warnings } = await setup()
   assert.equal(projections.length, 1)
-  assert.equal(projections[0].key, 'sessionHealth')
+  assert.equal(projections[0].key, 'sessionBaton')
   assert.equal(commands.length, 1)
-  assert.equal(commands[0].name, 'session-health-handoff')
+  assert.equal(commands[0].name, 'session-baton-handoff')
   assert.equal(typeof commands[0].handler, 'function')
   assert.deepEqual(warnings, [])
 })
