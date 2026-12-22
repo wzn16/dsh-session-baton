@@ -290,7 +290,7 @@ test('buildHandoffPrompt 把完整交接包夹在开场与收尾指令之间', (
   assert.ok(text.includes(HANDOFF))
 })
 
-test('体感反馈：灰色区点“当前仍流畅”显示为安全/流畅，规模再涨 20% 或进危险区后重新提醒', () => {
+test('体感反馈：灰色区点“当前仍流畅”显示为安全/流畅，规模再涨 20% 后重新提醒', () => {
   const plain = (value) => JSON.parse(JSON.stringify(value))
   const gray = { level: 'gray', bytes: 10_240_000, events: 2316 }
   const smooth = { kind: 'smooth', bytes: 10_240_000, events: 2316, at: 1 }
@@ -306,10 +306,23 @@ test('体感反馈：灰色区点“当前仍流畅”显示为安全/流畅，�
   const atBytesLimit = { level: 'gray', bytes: 12_288_000, events: 2316 }
   assert.equal(smoothFeedbackValid(atBytesLimit, smooth), false)
 
-  // 原始档位进入危险区后，灰区确认不能继续覆盖危险提醒
+  // 规模已远超确认时的 120%：反馈照样失效（即便在危险区）
   assert.deepEqual(plain(resolveEffectiveHealth({ level: 'danger', bytes: 51_000_000, events: 2316 }, smooth)), { level: 'danger', mode: 'raw', feedbackActive: false })
   // 原始安全区不展示反馈覆盖
   assert.deepEqual(plain(resolveEffectiveHealth({ level: 'safe', bytes: 1_000_000, events: 10 }, smooth)), { level: 'safe', mode: 'raw', feedbackActive: false })
+})
+
+test('体感反馈：危险区也能说“当前仍流畅”（数字说危险、体感不卡时自证），同样按 20% 复评', () => {
+  const plain = (value) => JSON.parse(JSON.stringify(value))
+  const danger = { level: 'danger', bytes: 26_180_000, events: 5626 }
+  const smooth = { kind: 'smooth', bytes: 26_180_000, events: 5626, at: 1 }
+  assert.deepEqual(plain(resolveEffectiveHealth(danger, smooth)), { level: 'safe', mode: 'smooth', feedbackActive: true })
+  assert.equal(smoothFeedbackValid(danger, smooth), true)
+  // 再涨约 20% → 失效，回到危险区
+  assert.equal(smoothFeedbackValid({ ...danger, events: 6752 }, smooth), false)
+  assert.deepEqual(plain(resolveEffectiveHealth({ ...danger, events: 6752 }, smooth)), { level: 'danger', mode: 'raw', feedbackActive: false })
+  // 危险区说“已经有点卡”仍是危险（feedbackActive 标为生效）
+  assert.deepEqual(plain(resolveEffectiveHealth(danger, { kind: 'laggy', bytes: 1, events: 1, at: 1 })), { level: 'danger', mode: 'laggy', feedbackActive: true })
 })
 
 test('体感反馈：“已经有点卡”在灰色区直接升为危险；无反馈或损坏数据不改变原始档位', () => {

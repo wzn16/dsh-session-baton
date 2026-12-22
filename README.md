@@ -9,7 +9,7 @@
   <a href="https://github.com/wzn16/dsh-session-baton/releases"><img src="https://img.shields.io/github/v/release/wzn16/dsh-session-baton?style=flat-square" alt="GitHub release"></a>
 </p>
 
-**dsh-session-baton（会话接力 / Session Baton）** 是一个 DeepSeek Harness（DSH）会话插件：顶部一枚三态胶囊告诉你这个会话还能不能继续，灰色区由你的实际体感（「当前仍流畅」/「已经有点卡」）校准提醒；该换时点「开启新会话」，**本地提炼交接包 → 直接新建并打开一个带着上下文的新会话**（零模型调用，沿用原工作区与预设）。
+**dsh-session-baton（会话接力 / Session Baton）** 是一个 DeepSeek Harness（DSH）会话插件：顶部一枚三态胶囊告诉你这个会话还能不能继续，灰色区/危险区由你的实际体感（「当前仍流畅」/「已经有点卡」）校准提醒；该换时点「开启新会话」，**本地提炼交接包 → 直接新建并打开一个带着上下文的新会话**（零模型调用，沿用原工作区与预设）。
 
 > 不发布 npm，不依赖外部服务。克隆或通过 `github:` 地址安装即可使用。
 
@@ -22,7 +22,7 @@
 | 常见做法 | dsh-session-baton |
 |---|---|
 | 只按 token 窗口占比 / 压缩次数 / 缓存命中率打分 | 也看上下文窗口占比（与 DSH 头部计量条同源），但**同时**量「这个会话本身有多重」：解压后日志体量 + 持久化事件数 + 上下文占比，三维取更严一档（默认 20/50 MB、2,000/5,000 条、50/80%，可配置） |
-| 红线一刀切，数字说了算 | **体感校准**：灰色区由你回答「当前仍流畅 / 已经有点卡」；说流畅就暂缓提醒，再涨约 20% 或进入危险区才重新提醒；说卡就直接升红 |
+| 红线一刀切，数字说了算 | **体感校准**：灰色区或危险区都能由你回答「当前仍流畅 / 已经有点卡」；说流畅就显示「已确认流畅」并暂缓提醒，再涨约 20% 才重新评估；说卡就直接升红 |
 | 给提示、把模板塞进输入框，剩下的你自己来 | **交接落到底**：本地确定性提炼出一份几 KB 的交接包（不调模型），新建同工作区同预设的会话 → 标题「交接 · 原标题」→ 投递并自动打开；投递失败只重试投递、不重复建会话 |
 | 只是提醒 | 旧会话原样保留；当前轮没结束时会拒绝交接，不会带走半截工作 |
 
@@ -34,7 +34,7 @@
 
 - **规模是预警信号**：解压后体积、持久化事件数继续测量、如实展示，但不再拿静态阈值直接宣判“你已经卡了”。
 - **上下文窗口是第三个刻度**：复用 DSH 头部同源的 `contextPressure` 投影读「已用 / 窗口」百分比（默认 50% 灰、80% 红）；没有用量数据时不参与定档。
-- **体感是校准信号**：灰色区一键选「当前仍流畅」或「已经有点卡」，状态立刻跟着你的真实感受走。
+- **体感是校准信号**：灰色区或危险区一键选「当前仍流畅」或「已经有点卡」，状态立刻跟着你的真实感受走——数字说危险、你觉得不卡时也能自证。
 
 真到收尾时，不用手工复制长对话：点「开启新会话」，它把目标、进度、文件与错误线索精炼成一份几 KB 的交接包交给新会话。
 
@@ -42,7 +42,7 @@
 
 > 顶部 hero 是界面示意；实际插件跟随 DSH 明暗主题，从真实会话日志取值。
 
-顶部胶囊只占两字宽度：`● 安全` / `● 灰色` / `● 危险`；当你在灰色区确认仍流畅后显示绿色 `● 流畅`。
+顶部胶囊只占两字宽度：`● 安全` / `● 灰色` / `● 危险`；当你在灰色区或危险区确认仍流畅后显示绿色 `● 流畅`。
 
 点开后是详情浮层：
 
@@ -68,17 +68,17 @@
 - 体量来自每条已提交事件的紧凑 JSON 字节数加换行，再加会话头；与解压后的日志文件逐字节一致。
 - 上下文占比 = `(projectedTokens ?? pressureTokens) / contextWindow`，来自 DSH 内置 `contextPressure` 投影（与头部上下文计量条同源）；尚无用量数据时不参与定档，压缩后自动回落。
 
-**原始档位落入灰色区时，多一行「实际体感」：**
+**原始档位落入灰色区或危险区时，多一行「实际体感」：**
 
 | 你的选择 | 效果 |
 |---|---|
-| **当前仍流畅** | 本会话立即显示绿色「流畅」并暂缓提醒。记下当时体量、事件数与上下文占比；任一项再增长约 **20%**，或原始档位进入危险区，反馈失效并重新提醒 |
+| **当前仍流畅** | 本会话立即显示绿色「流畅」并暂缓提醒（危险区同样可用——数字说危险、你觉得不卡时可以自证）。记下当时体量、事件数与上下文占比；任一项再增长约 **20%**，反馈失效并重新提醒 |
 | **已经有点卡** | 不等规模到危险线，直接升为红色危险区并建议立即交接 |
 | 再点一次已选项 | 撤销反馈，回到原始规模档位 |
 
 例：10.24 MB / 2,316 条事件原本为灰色；点「当前仍流畅」后变绿「流畅」，到约 2,780 条事件或约 12.3 MB 时才重新提醒。
 
-反馈按 `sessionId` 存在本机 localStorage（`dsh-session-baton.feedback.<sessionId>`），不影响其它会话或其它机器，也不写会话日志。原始安全区和危险区不显示反馈行。
+反馈按 `sessionId` 存在本机 localStorage（`dsh-session-baton.feedback.<sessionId>`），不影响其它会话或其它机器，也不写会话日志。原始安全区不显示反馈行；灰色区与危险区都显示。
 
 ## 开启新会话：带上下文，但不是把垃圾一起搬走
 
@@ -184,7 +184,7 @@ cd dsh-session-baton
 node --test test/*.test.mjs
 ```
 
-31 项测试覆盖：
+32 项测试覆盖：
 
 | 文件 | 覆盖 |
 |---|---|
@@ -205,7 +205,7 @@ assets/readme/        README 视觉
 
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)。当前 `0.5.0`：三维健康度（体量 / 事件数 / 上下文窗口占比）、体感校准、短胶囊「开启新会话」、带上下文新建会话、31 项测试。
+见 [CHANGELOG.md](CHANGELOG.md)。当前 `0.5.1`：三维健康度（体量 / 事件数 / 上下文窗口占比）、体感校准（灰区+危险区）、短胶囊「开启新会话」、带上下文新建会话、32 项测试。
 
 ---
 
@@ -216,7 +216,7 @@ assets/readme/        README 视觉
 
 - Measures decompressed durable log size and event count incrementally from committed events.
 - Raw zones: safe, gray (reminder), danger. Gray copy is a heads-up, not a claim that the session is already slow.
-- In the gray zone you can answer how it actually feels: **Still smooth** turns this session green (“Smooth”) until either metric grows ~20% or the raw zone reaches danger; **A bit laggy** raises it to danger immediately. Feedback is stored per session in localStorage.
+- In the gray or danger zone you can answer how it actually feels: **Still smooth** turns this session green (“Smooth”) until a metric grows ~20% (so you can vouch for a session whose numbers say danger when it doesn't feel slow yet); **A bit laggy** raises it to danger immediately. Feedback is stored per session in localStorage.
 - **开启新会话 / Open new session** distills the current session locally into a compact handoff (goals, recent intents, prior compaction summaries, final assistant replies, touched paths, commands, failed tool calls, source index) without an extra model call, creates a fresh session in the same workspace/preset, delivers the handoff as its first message, and opens it. The old session is left untouched. Failed delivery is retried idempotently without creating a duplicate session.
 - Adds a third axis from DSH's built-in `contextPressure` projection: context-window occupancy (defaults 50% gray / 80% red), merged with size and event count by the strictest zone.
 - No npm package, no build step, zero runtime dependencies. Install from GitHub via the DSH Plugins page (`github:wzn16/dsh-session-baton`) or clone and add the local directory.

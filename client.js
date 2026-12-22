@@ -52,11 +52,12 @@ window.__ModuleLoader__.load({
       'driver.events': '当前由事件数决定档位',
       'driver.both': '两项共同决定当前档位',
       'driver.smooth': '已按你的体感反馈暂缓规模提醒',
-      'driver.lag': '已按你的体感反馈提前升级为危险区',
+      'driver.lag': '已按你的体感反馈判为危险区',
       'distance.safe': '距灰色区还有 {size} / {events} 条事件',
       'distance.gray': '距危险区还有 {size} / {events} 条事件',
       'distance.danger': '已进入危险区，建议先交接再开新会话',
       'distance.smooth': '规模再增长约 20%（或进入危险区）时会重新提醒',
+      'distance.smooth.danger': '你已确认当前仍流畅；规模再增长约 20% 时会重新评估',
       'distance.lag': '体感已经变慢，建议立即交接',
       'stats.line': '{turns} 轮 · {steps} 个执行步',
       'disclaimer': '按会话日志规模估算，不代表实时内存',
@@ -130,11 +131,12 @@ window.__ModuleLoader__.load({
       'driver.events': 'Event count sets the current zone',
       'driver.both': 'Both metrics set the current zone',
       'driver.smooth': 'Size reminder paused by your smoothness feedback',
-      'driver.lag': 'Raised to danger early by your smoothness feedback',
+      'driver.lag': 'Marked danger by your smoothness feedback',
       'distance.safe': '{size} / {events} events until the gray zone',
       'distance.gray': '{size} / {events} events until the danger zone',
       'distance.danger': 'Danger zone reached — hand off before opening a new session',
       'distance.smooth': 'I will re-check after about 20% more growth, or immediately at the danger line.',
+      'distance.smooth.danger': 'You confirmed it still feels smooth; I will re-check after about 20% more growth.',
       'distance.lag': 'It already feels slow — hand off now.',
       'stats.line': '{turns} turns · {steps} steps',
       'disclaimer': 'Estimated from session log size; not live memory use',
@@ -495,7 +497,8 @@ window.__ModuleLoader__.load({
      */
     function resolveEffectiveHealth(view, feedback) {
       const raw = view && view.level
-      if (!view || raw !== 'gray' || !feedback || typeof feedback !== 'object') {
+      // 灰色区与危险区都可以用体感校准：数字说“危险”但你感觉不卡时，也能说“当前仍流畅”。
+      if (!view || (raw !== 'gray' && raw !== 'danger') || !feedback || typeof feedback !== 'object') {
         return { level: raw, mode: 'raw', feedbackActive: false }
       }
       if (feedback.kind === 'laggy') return { level: 'danger', mode: 'laggy', feedbackActive: true }
@@ -739,7 +742,7 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (!feedback) return
         if (!view || typeof view.bytes !== 'number' || typeof view.events !== 'number') return
-        const applicable = view.level === 'gray' && (feedback.kind === 'laggy' || smoothFeedbackValid(view, feedback))
+        const applicable = (view.level === 'gray' || view.level === 'danger') && (feedback.kind === 'laggy' || smoothFeedbackValid(view, feedback))
         if (applicable) return
         setFeedback(null)
         try {
@@ -792,7 +795,7 @@ window.__ModuleLoader__.load({
 
       let distance = ''
       if (feedbackMode === 'smooth') {
-        distance = t('distance.smooth')
+        distance = rawLevel === 'danger' ? t('distance.smooth.danger') : t('distance.smooth')
       } else if (feedbackMode === 'laggy') {
         distance = t('distance.lag')
       } else if (rawLevel === 'safe') {
@@ -1025,7 +1028,7 @@ window.__ModuleLoader__.load({
           ),
           h('div', { className: 'sh-distance' }, distance),
           contextDistance ? h('div', { className: 'sh-distance' }, contextDistance) : null,
-          rawLevel === 'gray'
+          rawLevel === 'gray' || rawLevel === 'danger'
             ? h(
               'div',
               { className: 'sh-feedback', role: 'group', 'aria-label': t('feedback.label') },
