@@ -22,7 +22,7 @@ const DEFAULTS = normalizeConfig(undefined).thresholds
 
 test('配置归一：默认值、自定义值、非法值按维回退', () => {
   const none = normalizeConfig(undefined)
-  assert.deepEqual(none.thresholds, { sizeMb: { gray: 20, red: 50 }, events: { gray: 2000, red: 5000 }, context: { gray: 50, red: 80 } })
+  assert.deepEqual(none.thresholds, { sizeMb: { gray: 20, red: 50 }, events: { gray: 5000, red: 15000 }, context: { gray: 50, red: 80 } })
   assert.equal(none.warnings.length, 0)
 
   const custom = normalizeConfig({ sizeMb: { gray: 10, red: 30 }, events: { gray: 100, red: 300 }, context: { gray: 40, red: 90 } })
@@ -65,7 +65,7 @@ test('总体档位取更严一维，并标出决定档位的维度', () => {
   assert.equal(grayBySize.level, 'gray')
   assert.deepEqual(grayBySize.drivers, ['size'])
 
-  const redByEvents = classifyHealth({ bytes: 42_950_000, events: 8504 }, DEFAULTS)
+  const redByEvents = classifyHealth({ bytes: 42_950_000, events: 16000 }, DEFAULTS)
   assert.equal(redByEvents.sizeLevel, 'gray')
   assert.equal(redByEvents.eventLevel, 'danger')
   assert.equal(redByEvents.level, 'danger')
@@ -75,7 +75,7 @@ test('总体档位取更严一维，并标出决定档位的维度', () => {
   assert.equal(redByBoth.level, 'danger')
   assert.deepEqual(redByBoth.drivers, ['size', 'events'])
 
-  const exactLimits = classifyHealth({ bytes: 50_000_000, events: 5000 }, DEFAULTS)
+  const exactLimits = classifyHealth({ bytes: 50_000_000, events: 15000 }, DEFAULTS)
   assert.equal(exactLimits.level, 'gray')
 })
 

@@ -37,6 +37,8 @@ const {
   contextOccupancy,
   mergeContextZone,
   formatTokens,
+  sanitizeThresholds,
+  applyThresholdOverrides,
 } = plugin.__test
 const plain = (value) => JSON.parse(JSON.stringify(value))
 
@@ -446,4 +448,26 @@ test('体感反馈复评：上下文占比涨过确认时的 120% 也失效', ()
   assert.equal(smoothFeedbackValid(view(60), feedback), false)
   assert.deepEqual(plain(resolveEffectiveHealth(view(60), feedback)), { level: 'gray', mode: 'raw', feedbackActive: false })
   assert.deepEqual(plain(resolveEffectiveHealth(view(55), feedback)), { level: 'safe', mode: 'smooth', feedbackActive: true })
+})
+
+
+test('本机阈值设置：sanitizeThresholds 校验，applyThresholdOverrides 用覆盖值重算体量/事件档位', () => {
+  assert.equal(sanitizeThresholds(null), null)
+  assert.equal(sanitizeThresholds({ sizeMb: { gray: 20, red: 50 }, events: { gray: 1, red: 2 }, context: { gray: 50, red: 120 } }), null)
+  assert.equal(sanitizeThresholds({ sizeMb: { gray: 60, red: 50 }, events: { gray: 1, red: 2 }, context: { gray: 50, red: 80 } }), null)
+  const ok = sanitizeThresholds({ sizeMb: { gray: 30, red: 60 }, events: { gray: 5000, red: 15000 }, context: { gray: 50, red: 80 } })
+  assert.deepEqual(plain(ok), { sizeMb: { gray: 30, red: 60 }, events: { gray: 5000, red: 15000 }, context: { gray: 50, red: 80 } })
+
+  const view = {
+    bytes: 26_000_000, events: 5800, level: 'danger', sizeLevel: 'gray', eventLevel: 'danger', drivers: ['events'],
+    thresholds: { sizeMb: { gray: 20, red: 50 }, events: { gray: 2000, red: 5000 }, context: { gray: 50, red: 80 } },
+  }
+  // 默认阈值下 5800 事件是危险；覆盖到 5000/15000 后 5800 只到灰色
+  const out = plain(applyThresholdOverrides(view, ok))
+  assert.equal(out.level, 'gray')
+  assert.equal(out.eventLevel, 'gray')
+  assert.equal(out.sizeLevel, 'safe')
+  assert.deepEqual(out.drivers, ['events'])
+  assert.deepEqual(out.thresholds, plain(ok))
+  assert.equal(applyThresholdOverrides(view, null), view)
 })

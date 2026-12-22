@@ -91,6 +91,18 @@ window.__ModuleLoader__.load({
       'summary.events': '事件条数：{value} · {zone}',
       'summary.stats': '对话规模：{turns} 轮 · {steps} 个执行步',
       'summary.disclaimer': '（按会话日志规模估算，不代表实时内存）',
+      'settings.open': '阈值设置',
+      'settings.close': '收起设置',
+      'settings.size': '会话体量（MB）',
+      'settings.events': '事件条数',
+      'settings.context': '上下文占比（%）',
+      'settings.gray': '灰色',
+      'settings.red': '危险',
+      'settings.save': '保存',
+      'settings.reset': '恢复默认',
+      'settings.cancel': '取消',
+      'settings.invalid': '阈值无效：需 0 < 灰 < 红，且上下文红 ≤ 100',
+      'settings.note': '仅本机生效（localStorage）；恢复默认回到插件默认阈值',
     }
 
     const EN = {
@@ -170,6 +182,18 @@ window.__ModuleLoader__.load({
       'summary.events': 'Event count: {value} · {zone}',
       'summary.stats': 'Conversation: {turns} turns · {steps} steps',
       'summary.disclaimer': '(Estimated from session log size; not live memory use)',
+      'settings.open': 'Thresholds',
+      'settings.close': 'Hide thresholds',
+      'settings.size': 'Session size (MB)',
+      'settings.events': 'Event count',
+      'settings.context': 'Context (%)',
+      'settings.gray': 'gray',
+      'settings.red': 'danger',
+      'settings.save': 'Save',
+      'settings.reset': 'Reset to defaults',
+      'settings.cancel': 'Cancel',
+      'settings.invalid': 'Invalid thresholds: need 0 < gray < red, and context red ≤ 100',
+      'settings.note': 'Saved locally (localStorage); reset returns to the plugin defaults',
     }
 
     const STYLE = `
@@ -324,6 +348,18 @@ window.__ModuleLoader__.load({
 @media (prefers-reduced-motion: reduce) {
   .sh-trigger, .sh-marker, .sh-copy, .sh-handoff, .sh-feedback-btn { transition: none; }
 }
+.sh-settings-toggle { margin-top: 6px; }
+.sh-link { border: none; background: none; padding: 0; font: inherit; font-size: 11px; color: var(--dsw-alias-label-secondary); text-decoration: underline; cursor: pointer; }
+.sh-link:hover { color: var(--dsw-alias-label-primary); }
+.sh-settings { margin-top: 8px; padding: 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; display: grid; gap: 6px; }
+.sh-set-row { display: flex; align-items: center; gap: 6px; }
+.sh-set-label { flex: 1 1 auto; font-size: 11px; color: var(--dsw-alias-label-secondary); }
+.sh-set-input { width: 58px; box-sizing: border-box; padding: 2px 4px; border-radius: 5px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.sh-set-sep { font-size: 11px; color: var(--dsw-alias-label-secondary); }
+.sh-set-error { font-size: 11px; color: var(--dsw-alias-state-error-primary); }
+.sh-set-actions { display: flex; gap: 6px; margin-top: 2px; }
+.sh-set-btn { border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); border-radius: 6px; padding: 2px 8px; font-size: 11px; cursor: pointer; }
+.sh-set-note { font-size: 11px; color: var(--dsw-alias-label-secondary); }
 `
 
     function formatMb(bytes) {
@@ -408,6 +444,47 @@ window.__ModuleLoader__.load({
     const FEEDBACK_GROWTH = 0.2
     const FEEDBACK_KEY_PREFIX = 'dsh-session-baton.feedback.'
     const EMPTY_ITEMS = Object.freeze([])
+    const THRESHOLDS_KEY = 'dsh-session-baton.thresholds'
+
+    /** 校验并规整本机阈值覆盖（localStorage）；非法返回 null（回退宿主默认阈值）。 */
+    function sanitizeThresholds(raw) {
+      if (!raw || typeof raw !== 'object') return null
+      const pair = (p, max) => p && Number.isFinite(p.gray) && Number.isFinite(p.red)
+        && p.gray > 0 && p.red > p.gray && p.red <= max
+      const sizeMb = raw.sizeMb
+      const events = raw.events
+      const context = raw.context
+      if (!pair(sizeMb, Number.MAX_SAFE_INTEGER) || !pair(events, Number.MAX_SAFE_INTEGER) || !pair(context, 100)) return null
+      return {
+        sizeMb: { gray: sizeMb.gray, red: sizeMb.red },
+        events: { gray: events.gray, red: events.red },
+        context: { gray: context.gray, red: context.red },
+      }
+    }
+
+    function readThresholdOverrides() {
+      try {
+        const raw = localStorage.getItem(THRESHOLDS_KEY)
+        if (!raw) return null
+        return sanitizeThresholds(JSON.parse(raw))
+      } catch (_error) {
+        return null
+      }
+    }
+
+    /** 用本机阈值覆盖重算体量/事件两维（上下文维随后由 mergeContextZone 用覆盖后的阈值算）。 */
+    function applyThresholdOverrides(view, overrides) {
+      if (!view || !overrides) return view
+      const sizeLevel = view.bytes < overrides.sizeMb.gray * BYTES_PER_MB ? 'safe'
+        : view.bytes <= overrides.sizeMb.red * BYTES_PER_MB ? 'gray' : 'danger'
+      const eventLevel = view.events < overrides.events.gray ? 'safe'
+        : view.events <= overrides.events.red ? 'gray' : 'danger'
+      const level = LEVEL_RANK[sizeLevel] >= LEVEL_RANK[eventLevel] ? sizeLevel : eventLevel
+      const drivers = []
+      if (sizeLevel === level) drivers.push('size')
+      if (eventLevel === level) drivers.push('events')
+      return { ...view, thresholds: overrides, sizeLevel, eventLevel, level, drivers }
+    }
 
     function feedbackStorageKey(sessionId) {
       return `${FEEDBACK_KEY_PREFIX}${sessionId}`
@@ -658,6 +735,9 @@ window.__ModuleLoader__.load({
       const [copyState, setCopyState] = useState('idle')
       const [handoff, setHandoff] = useState({ phase: 'idle', reason: '', newId: '', opened: false })
       const [feedback, setFeedback] = useState(() => readFeedback(sessionId))
+      const [thresholdOverrides, setThresholdOverrides] = useState(() => readThresholdOverrides())
+      const [settings, setSettings] = useState(null)
+      const [settingsError, setSettingsError] = useState('')
       const rootRef = useRef(null)
       const triggerRef = useRef(null)
       const panelRef = useRef(null)
@@ -735,9 +815,10 @@ window.__ModuleLoader__.load({
         setFeedback(readFeedback(sessionId))
       }, [sessionId])
 
-      // 第三维：上下文窗口占比（来自内置 contextPressure 投影），与体量/事件取更严的一档
+      // 本机阈值覆盖（设置里改的）先重算体量/事件两维，再并入上下文第三维，三维取更严一档
       const contextInfo = contextOccupancy(pressure)
-      const view = mergeContextZone(rawView, contextInfo)
+      const baseView = thresholdOverrides ? applyThresholdOverrides(rawView, thresholdOverrides) : rawView
+      const view = mergeContextZone(baseView, contextInfo)
 
       useEffect(() => {
         if (!feedback) return
@@ -782,6 +863,63 @@ window.__ModuleLoader__.load({
       const eventsText = formatInt(view.events)
       const contextKnown = Number.isFinite(view.contextPercent)
       const contextTokens = contextKnown ? `${formatTokens(view.contextUsed)} / ${formatTokens(view.contextWindow)} tokens` : ''
+      const openSettings = () => {
+        const cur = view.thresholds
+        setSettings({
+          sizeMb: { gray: cur.sizeMb.gray, red: cur.sizeMb.red },
+          events: { gray: cur.events.gray, red: cur.events.red },
+          context: { gray: cur.context.gray, red: cur.context.red },
+        })
+        setSettingsError('')
+      }
+      const closeSettings = () => {
+        setSettings(null)
+        setSettingsError('')
+      }
+      const updateDraft = (dim, key, value) => {
+        setSettings((prev) => (prev ? { ...prev, [dim]: { ...prev[dim], [key]: value } } : prev))
+      }
+      const saveSettings = () => {
+        const clean = sanitizeThresholds(settings)
+        if (!clean) {
+          setSettingsError(t('settings.invalid'))
+          return
+        }
+        try {
+          localStorage.setItem(THRESHOLDS_KEY, JSON.stringify(clean))
+        } catch (_error) {
+          // localStorage 不可用时仅本次生效
+        }
+        setThresholdOverrides(clean)
+        setSettings(null)
+        setSettingsError('')
+      }
+      const resetSettings = () => {
+        try {
+          localStorage.removeItem(THRESHOLDS_KEY)
+        } catch (_error) {
+          // 忽略
+        }
+        setThresholdOverrides(null)
+        setSettings(null)
+        setSettingsError('')
+      }
+      const thresholdField = (dim, label) => h(
+        'div',
+        { className: 'sh-set-row' },
+        h('span', { className: 'sh-set-label' }, label),
+        h('input', {
+          type: 'number', className: 'sh-set-input', 'aria-label': `${label} ${t('settings.gray')}`,
+          value: Number.isFinite(settings[dim].gray) ? String(settings[dim].gray) : '',
+          onChange: (e) => updateDraft(dim, 'gray', e.target.value === '' ? NaN : Number(e.target.value)),
+        }),
+        h('span', { className: 'sh-set-sep', 'aria-hidden': 'true' }, '–'),
+        h('input', {
+          type: 'number', className: 'sh-set-input', 'aria-label': `${label} ${t('settings.red')}`,
+          value: Number.isFinite(settings[dim].red) ? String(settings[dim].red) : '',
+          onChange: (e) => updateDraft(dim, 'red', e.target.value === '' ? NaN : Number(e.target.value)),
+        }),
+      )
       const zoneLabel = (key) => t(`zone.${key}`)
       const zoneTitle = feedbackMode === 'smooth' ? t('zone.smooth') : t(`zone.${level}`)
       const advice = feedbackMode === 'smooth'
@@ -1048,6 +1186,24 @@ window.__ModuleLoader__.load({
             )
             : null,
           hasStats ? h('div', { className: 'sh-stats' }, statsLine) : null,
+          h('div', { className: 'sh-settings-toggle' },
+            h('button', { type: 'button', className: 'sh-link', 'aria-expanded': settings !== null, onClick: settings ? closeSettings : openSettings },
+              settings ? t('settings.close') : t('settings.open')),
+          ),
+          settings
+            ? h('div', { className: 'sh-settings' },
+              thresholdField('sizeMb', t('settings.size')),
+              thresholdField('events', t('settings.events')),
+              thresholdField('context', t('settings.context')),
+              settingsError ? h('div', { className: 'sh-set-error', role: 'alert' }, settingsError) : null,
+              h('div', { className: 'sh-set-actions' },
+                h('button', { type: 'button', className: 'sh-set-btn', onClick: saveSettings }, t('settings.save')),
+                h('button', { type: 'button', className: 'sh-set-btn', onClick: resetSettings }, t('settings.reset')),
+                h('button', { type: 'button', className: 'sh-set-btn', onClick: closeSettings }, t('settings.cancel')),
+              ),
+              h('div', { className: 'sh-set-note' }, t('settings.note')),
+            )
+            : null,
           h(
             'div',
             { className: 'sh-foot' },
@@ -1126,6 +1282,8 @@ window.__ModuleLoader__.load({
         contextOccupancy,
         mergeContextZone,
         formatTokens,
+        sanitizeThresholds,
+        applyThresholdOverrides,
       },
       // 冷启动安全模式（对齐 task-capsule 的已验证写法）：模块不带 inject 列表，
       // 全部服务用 ctx.get() 取——ctx 属性代理会拦未声明的嵌套命名空间
