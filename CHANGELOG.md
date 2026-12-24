@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2 — 2026-12-24
+
+- 修复刷新 DSH 0.4.0-alpha.1 客户端后顶部胶囊显示 `badge.safe` 等原始 key：`locale` 服务晚于本插件就绪时，原逻辑只取一次 `ctx.get('locale')` 并静默跳过注册。改为 `ctx.inject(['locale'], ...)` 动态等待 locale 就绪后注册 `zh`/`en` 词典；旧宿主无 `inject` 时保持原路径。
+
 ## 0.6.1 — 2026-12-22
 
 - 正式发布到 npm 后的元数据/文档版：README 增加 npm 徽章与 npm 安装方式（`dsh-session-baton`），移除「不发布 npm」的旧表述；无代码改动。

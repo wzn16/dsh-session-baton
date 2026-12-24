@@ -1299,8 +1299,27 @@ window.__ModuleLoader__.load({
         }
         const slots = get('slots')
         const locale = get('locale')
-        if (locale && typeof locale.register === 'function') {
-          ctx.effect(() => locale.register(NS, { zh: ZH, en: EN }), 'dsh-session-baton: dictionaries')
+        const registerDictionaries = (targetCtx) => {
+          let targetLocale = targetCtx && targetCtx.locale
+          if ((!targetLocale || typeof targetLocale.register !== 'function') && targetCtx && typeof targetCtx.get === 'function') {
+            try {
+              targetLocale = targetCtx.get('locale')
+            } catch (_error) {
+              /* 服务缺失时降级 */
+            }
+          }
+          if (!targetLocale || typeof targetLocale.register !== 'function') return
+          const owner = targetCtx && typeof targetCtx.effect === 'function' ? targetCtx : ctx
+          owner.effect(() => targetLocale.register(NS, { zh: ZH, en: EN }), 'dsh-session-baton: dictionaries')
+        }
+        if (typeof ctx.inject === 'function') {
+          // locale 可能晚于本插件就绪（刷新后冷启动尤甚），动态 inject 等它出现再注册词典；
+          // 旧宿主没有 locale 服务时回调不触发，槽位里的 t 只会回退成 key。
+          ctx.inject(['locale'], (localeCtx) => {
+            registerDictionaries(localeCtx)
+          })
+        } else if (locale && typeof locale.register === 'function') {
+          registerDictionaries(ctx)
         }
         if (!slots || typeof slots.inject !== 'function') {
           const warn = (ctx.logger && typeof ctx.logger.warn === 'function' && ctx.logger.warn) || console.warn

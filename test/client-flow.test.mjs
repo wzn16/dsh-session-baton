@@ -385,6 +385,44 @@ test('apply：不依赖模块级 inject 列表，服务全部经 ctx.get(name) �
   assert.equal(warnings.length, 1)
 })
 
+test('locale 晚于本插件就绪：动态 inject 等到 locale 出现后再注册词典', () => {
+  const localeDicts = []
+  let injectDeps
+  let injectCallback
+  const slots = {
+    inject(slot, fn) { return fn() },
+    register() { return () => {} },
+  }
+  const ctx = {
+    effect: (fn) => fn(),
+    inject(deps, fn) {
+      injectDeps = deps
+      injectCallback = fn
+      return () => {}
+    },
+    get(name) {
+      if (name === 'slots') return slots
+      // 刷新后的冷启动：apply 时 locale 还没就绪
+      if (name === 'locale') return undefined
+      return undefined
+    },
+  }
+  plugin.apply(ctx)
+  assert.deepEqual(plain(injectDeps), ['locale'])
+  assert.equal(localeDicts.length, 0)
+  const locale = {
+    register(ns, dicts) {
+      localeDicts.push({ ns, dicts })
+      return () => {}
+    },
+  }
+  injectCallback({ locale, effect: (fn) => fn() })
+  assert.equal(localeDicts.length, 1)
+  assert.equal(localeDicts[0].ns, 'dsh-session-baton')
+  assert.equal(localeDicts[0].dicts.zh['badge.safe'], '安全')
+  assert.equal(localeDicts[0].dicts.en['badge.safe'], 'Safe')
+})
+
 test('回归：所有 hook 都在“投影不可用”早退之前调用（否则槽位条目会被 abdicate，胶囊消失）', () => {
   const start = source.indexOf('function HealthWidget')
   const early = source.indexOf('if (!view || typeof view.bytes', start)
