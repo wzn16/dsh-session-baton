@@ -12,7 +12,7 @@
 
 **dsh-session-baton（会话接力 / Session Baton）** 是一个 DeepSeek Harness（DSH）会话插件：顶部一枚三态胶囊告诉你这个会话还能不能继续，灰色区/危险区由你的实际体感（「当前仍流畅」/「已经有点卡」）校准提醒；该换时点「开启新会话」，**本地提炼交接包 → 直接新建并打开一个带着上下文的新会话**（零模型调用，沿用原工作区与预设）。
 
-> 已发布 npm：[`dsh-session-baton`](https://www.npmjs.com/package/dsh-session-baton)（当前 v0.6.3）；也可通过 `github:` 地址或本地目录安装。不依赖任何外部服务。
+> 已发布 npm：[`dsh-session-baton`](https://www.npmjs.com/package/dsh-session-baton)（当前 v0.7.0）；也可通过 `github:` 地址或本地目录安装。不依赖任何外部服务。
 
 ---
 
@@ -113,6 +113,7 @@ flowchart LR
 - **失败不丢上下文**：若新会话已建好但上下文投递失败，按钮变成「重试投递上下文」，复用同一 `sessionId` + `requestId` 只重试投递，不会重复建会话。
 - **自动挂进原分组**：按原会话 cwd 匹配工作区，以 `workspaceId` 创建，新会话直接出现在侧栏的原工作区分组下；cwd 匹配不到任何工作区时才退回按目录创建（此时进「未分组」）。
 - **新会话会正常调用模型**：打包零模型调用，但新会话收到第一条消息后会按正常流程回复。
+- **新会话保留原会话入口**：交接生成的子会话在顶部健康度胶囊旁显示 `↩ 原会话 · 原标题`，点击直接跳回来源会话；普通会话不显示。来源从交接包首行的机器信封（`sourceSessionId` / `title`）识别，由 Host 投影 `sessionBaton` 的 `origin` 字段下发，随会话日志重放持久化（不依赖本机 localStorage，旧交接会话也能识别）。
 - 旧会话保持原样；不自动归档、不删除、不压缩。旧会话日志只会多出这次命令的少量生命周期事件。
 
 ## 安装（npm / GitHub）
@@ -125,7 +126,7 @@ flowchart LR
 dsh-session-baton
 ```
 
-或指定版本 `dsh-session-baton@0.6.3`；npm 页面：https://www.npmjs.com/package/dsh-session-baton 。安装后按提示重载或重启 DSH。
+或指定版本 `dsh-session-baton@0.7.0`；npm 页面：https://www.npmjs.com/package/dsh-session-baton 。安装后按提示重载或重启 DSH。
 
 **方式二：DSH 插件面板填 GitHub 地址**
 
@@ -210,7 +211,7 @@ assets/readme/        README 视觉
 
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)。当前 `0.6.3`：三维健康度（体量 / 事件数 / 上下文窗口占比）、体感校准（灰区+危险区）、短胶囊「开启新会话」、带上下文新建会话；修复客户端刷新后 `locale` 晚就绪导致词典未注册、界面显示 `badge.safe` 等原始 key 的问题，共 34 项测试。
+见 [CHANGELOG.md](CHANGELOG.md)。当前 `0.7.0`：三维健康度（体量 / 事件数 / 上下文窗口占比）、体感校准（灰区+危险区）、短胶囊「开启新会话」、带上下文新建会话及新会话顶部的「原会话」回跳入口，共 38 项测试。
 
 ---
 
@@ -224,7 +225,8 @@ assets/readme/        README 视觉
 - In the gray or danger zone you can answer how it actually feels: **Still smooth** turns this session green (“Smooth”) until a metric grows ~20% (so you can vouch for a session whose numbers say danger when it doesn't feel slow yet); **A bit laggy** raises it to danger immediately. Feedback is stored per session in localStorage.
 - **开启新会话 / Open new session** distills the current session locally into a compact handoff (goals, recent intents, prior compaction summaries, final assistant replies, touched paths, commands, failed tool calls, source index) without an extra model call, creates a fresh session in the same workspace/preset, delivers the handoff as its first message, and opens it. The old session is left untouched. Failed delivery is retried idempotently without creating a duplicate session.
 - Adds a third axis from DSH's built-in `contextPressure` projection: context-window occupancy (defaults 50% gray / 80% red), merged with size and event count by the strictest zone.
-- On npm as [`dsh-session-baton`](https://www.npmjs.com/package/dsh-session-baton) (v0.6.3), no build step, zero runtime dependencies. Install via the DSH Plugins page by package name `dsh-session-baton`, from GitHub (`github:wzn16/dsh-session-baton`), or clone and add the local directory.
+- Handoff child sessions keep a visible **origin session entry** (`↩ Origin · <title>`) beside the health pill; clicking it jumps back to the source session. The origin is read by the Host `sessionBaton` projection from the handoff envelope (`sourceSessionId` / `title`) and persists through log replay.
+- On npm as [`dsh-session-baton`](https://www.npmjs.com/package/dsh-session-baton) (v0.7.0), no build step, zero runtime dependencies. Install via the DSH Plugins page by package name `dsh-session-baton`, from GitHub (`github:wzn16/dsh-session-baton`), or clone and add the local directory.
 - Requires DSH `^0.3.0-rc.4 || ^0.4.0-rc.1` (tested on `0.3.0-rc.4` and `0.4.0-rc.1`) and Node.js >= 22. See [CHANGELOG.md](CHANGELOG.md) for the release history.
 
 </details>

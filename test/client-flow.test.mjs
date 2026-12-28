@@ -509,3 +509,68 @@ test('本机阈值设置：sanitizeThresholds 校验，applyThresholdOverrides �
   assert.deepEqual(out.thresholds, plain(ok))
   assert.equal(applyThresholdOverrides(view, null), view)
 })
+
+test('原会话入口：交接会话顶部渲染「原会话」按钮，点击跳回 source session；普通会话不渲染', () => {
+  function loadedWith(react) {
+    let captured
+    const window = { __ModuleLoader__: { load(definition) { captured = definition } } }
+    vm.runInNewContext(source, { window, crypto: globalThis.crypto, console })
+    return captured.factory((name) => { assert.equal(name, 'react'); return react })
+  }
+  const states = []
+  const refs = []
+  let cursor = 0
+  const react = {
+    createElement(type, props, ...children) { return { type, props: props || {}, children } },
+    useState(init) {
+      const i = cursor++
+      if (!(i in states)) states[i] = typeof init === 'function' ? init() : init
+      return [states[i], (v) => { states[i] = typeof v === 'function' ? v(states[i]) : v }]
+    },
+    useRef(init) { const i = cursor++; if (!(i in refs)) refs[i] = { current: init }; return refs[i] },
+    useEffect() { cursor++ },
+    useCallback(fn) { cursor++; return fn },
+    useId() { cursor++; return 'render-test' },
+  }
+  const p = loadedWith(react)
+  const opened = []
+  const t = (key, params = {}) => key + ' ' + Object.values(params).join(' ')
+  const rawView = (origin) => ({
+    bytes: 1_234_567, events: 12, level: 'safe', sizeLevel: 'safe', eventLevel: 'safe', drivers: ['size', 'events'],
+    origin,
+    thresholds: { sizeMb: { gray: 20, red: 50 }, events: { gray: 5000, red: 15000 }, context: { gray: 50, red: 80 } },
+  })
+  const render = (view, uiWorkspace = { openSession(id) { opened.push(id) } }) => {
+    cursor = 0
+    return p.__test.HealthWidget({
+      useProjection: (key) => key === 'sessionBaton' ? view : key === 'sessionStats' ? { turns: 2, steps: 3 } : undefined,
+      useDocumentPortal: () => null,
+      useWorkspaces: (selector) => selector({ items: [] }),
+      t, remote: undefined, uiWorkspace, sessionId: 'session-child',
+    })
+  }
+  const find = (node, pred, out = []) => {
+    if (Array.isArray(node)) { for (const child of node) find(child, pred, out); return out }
+    if (!node || typeof node !== 'object') return out
+    if (pred(node)) out.push(node)
+    if (node.children) find(node.children, pred, out)
+    return out
+  }
+  const origin = { sessionId: 'session-origin-1', title: '原会话任务', generatedAt: '2026-12-28T00:59:45.816Z' }
+  const tree = render(rawView(origin))
+  const button = find(tree, (n) => n.type === 'button' && n.props.className === 'sh-origin')[0]
+  assert.ok(button, '应渲染原会话入口按钮')
+  assert.equal(button.props['data-origin-session-id'], 'session-origin-1')
+  assert.ok(button.props.title.includes('session-origin-1'))
+  button.props.onClick()
+  assert.deepEqual(opened, ['session-origin-1'])
+
+  // 普通会话没有 origin：不渲染入口
+  const plainTree = render(rawView(null))
+  assert.equal(find(plainTree, (n) => n.type === 'button' && n.props.className === 'sh-origin').length, 0)
+
+  // uiWorkspace 不可用时不抛异常，渲染错误提示
+  const broken = render(rawView(origin), undefined)
+  const failButton = find(broken, (n) => n.type === 'button' && n.props.className === 'sh-origin')[0]
+  assert.doesNotThrow(() => failButton.props.onClick())
+})

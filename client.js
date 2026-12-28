@@ -103,6 +103,10 @@ window.__ModuleLoader__.load({
       'settings.cancel': '取消',
       'settings.invalid': '阈值无效：需 0 < 灰 < 红，且上下文红 ≤ 100',
       'settings.note': '仅本机生效（localStorage）；恢复默认回到插件默认阈值',
+      'origin.entry': '原会话 · {title}',
+      'origin.untitled': '未命名原会话',
+      'origin.tooltip': '回到原会话：{title}（{id}）',
+      'origin.openError': '无法打开原会话（可能已删除或归档）',
     }
 
     const EN = {
@@ -194,10 +198,26 @@ window.__ModuleLoader__.load({
       'settings.cancel': 'Cancel',
       'settings.invalid': 'Invalid thresholds: need 0 < gray < red, and context red ≤ 100',
       'settings.note': 'Saved locally (localStorage); reset returns to the plugin defaults',
+      'origin.entry': 'Origin · {title}',
+      'origin.untitled': 'Untitled origin session',
+      'origin.tooltip': 'Back to the origin session: {title} ({id})',
+      'origin.openError': 'Couldn’t open the origin session — it may have been deleted or archived',
     }
 
     const STYLE = `
-.sh-root { display: inline-flex; flex: none; }
+.sh-root { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.sh-origin {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  height: 24px; max-width: 230px; box-sizing: border-box; padding: 0 9px;
+  border: 1px solid var(--dsw-alias-border-l1); border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary);
+  font-family: inherit; font-size: 12px; line-height: 22px; white-space: nowrap; cursor: pointer;
+  transition: background-color 160ms cubic-bezier(.22,1,.36,1), border-color 160ms cubic-bezier(.22,1,.36,1);
+}
+.sh-origin:hover { background: var(--dsw-alias-bg-layer-2); border-color: var(--dsw-alias-brand-primary); }
+.sh-origin-arrow { flex: none; color: var(--dsw-alias-brand-primary); font-size: 12px; }
+.sh-origin-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sh-origin-error { max-width: 200px; font-size: 11px; color: var(--dsw-alias-state-error-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sh-root.sh-level-safe, .sh-panel.sh-level-safe { --sh-state: var(--dsw-alias-state-success-primary); }
 .sh-root.sh-level-gray, .sh-panel.sh-level-gray { --sh-state: var(--dsw-alias-state-warn-primary); }
 .sh-root.sh-level-danger, .sh-panel.sh-level-danger { --sh-state: var(--dsw-alias-state-error-primary); }
@@ -738,6 +758,7 @@ window.__ModuleLoader__.load({
       const [thresholdOverrides, setThresholdOverrides] = useState(() => readThresholdOverrides())
       const [settings, setSettings] = useState(null)
       const [settingsError, setSettingsError] = useState('')
+      const [originError, setOriginError] = useState('')
       const rootRef = useRef(null)
       const triggerRef = useRef(null)
       const panelRef = useRef(null)
@@ -813,6 +834,7 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         setFeedback(readFeedback(sessionId))
+        setOriginError('')
       }, [sessionId])
 
       // 本机阈值覆盖（设置里改的）先重算体量/事件两维，再并入上下文第三维，三维取更严一档
@@ -863,6 +885,22 @@ window.__ModuleLoader__.load({
       const eventsText = formatInt(view.events)
       const contextKnown = Number.isFinite(view.contextPercent)
       const contextTokens = contextKnown ? `${formatTokens(view.contextUsed)} / ${formatTokens(view.contextWindow)} tokens` : ''
+      const origin = view.origin && typeof view.origin === 'object' && typeof view.origin.sessionId === 'string'
+        ? view.origin
+        : null
+      const originTitle = origin ? (origin.title || t('origin.untitled')) : ''
+      const originLabel = origin ? t('origin.entry', { title: originTitle }) : ''
+      const originTooltip = origin ? t('origin.tooltip', { title: originTitle, id: origin.sessionId }) : ''
+      const openOrigin = () => {
+        if (!origin) return
+        setOriginError('')
+        try {
+          if (!uiWorkspace || typeof uiWorkspace.openSession !== 'function') throw new Error('uiWorkspace unavailable')
+          uiWorkspace.openSession(origin.sessionId)
+        } catch (_error) {
+          setOriginError(t('origin.openError'))
+        }
+      }
       const openSettings = () => {
         const cur = view.thresholds
         setSettings({
@@ -1248,6 +1286,22 @@ window.__ModuleLoader__.load({
         'span',
         { ref: rootRef, className: `sh-root sh-level-${level}` },
         h('style', null, STYLE),
+        origin
+          ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'sh-origin',
+              title: originTooltip,
+              'aria-label': originTooltip,
+              'data-origin-session-id': origin.sessionId,
+              onClick: openOrigin,
+            },
+            h('span', { className: 'sh-origin-arrow', 'aria-hidden': 'true' }, '↩'),
+            h('span', { className: 'sh-origin-title' }, originLabel),
+          )
+          : null,
+        originError ? h('span', { className: 'sh-origin-error', role: 'status', title: originError }, originError) : null,
         h(
           'button',
           {
@@ -1284,6 +1338,7 @@ window.__ModuleLoader__.load({
         formatTokens,
         sanitizeThresholds,
         applyThresholdOverrides,
+        HealthWidget,
       },
       // 冷启动安全模式（对齐 task-capsule 的已验证写法）：模块不带 inject 列表，
       // 全部服务用 ctx.get() 取——ctx 属性代理会拦未声明的嵌套命名空间

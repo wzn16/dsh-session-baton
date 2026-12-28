@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 — 2026-12-28
+
+- **新增原会话入口**：交接生成的新会话顶部、健康度胶囊旁会显示 `↩ 原会话 · 原标题` 入口，点击跳回来源会话；普通会话不显示。入口数据来自 Host 投影 `sessionBaton` 新增的 `origin`（`sessionId` / `title` / `generatedAt`），从新会话首条交接 prompt 内的机器信封识别，随会话日志持久化，不依赖浏览器 localStorage，旧会话只要重建投影就生效。
+- `lib/handoff.js` 新增 `findHandoffEnvelope`：能从被 prompt 引导语包住的整条消息中定位信封；`lib/health.js` 投影 `stateVersion` 升到 3，`origin` 进入 state/view schema 校验；非法或后续伪造的 marker 不覆盖已固定来源。
+- 客户端新增中英文原文入口文案、`data-origin-session-id` 属性与打开失败提示；交接包中原会话 ID / 标题信息保持原样，可供微信桥等外部适配器按来源会话路由。
+- 测试增至 38 项：Host 投影来源识别/防覆盖/坏输入、`findHandoffEnvelope`、真实交接会话日志回放、客户端入口渲染与点击跳回。
+
 ## 0.6.3 — 2026-12-28
 
 - **修复 DSH 兼容性声明**：DSH 0.4.0-rc.1 的兼容性检查读取的是顶层 `engines.dsh`（或 `peerDependencies`），此前写在 `dsh.engines.dsh` 的位置不被识别、等于没有版本约束。现改为顶层 `engines.dsh: "^0.3.0-rc.4 || ^0.4.0-rc.1"` 并移除 `dsh.engines`。

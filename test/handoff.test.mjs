@@ -9,6 +9,7 @@ import {
   DEFAULT_LIMITS,
   buildHandoff,
   clip,
+  findHandoffEnvelope,
   hasOpenTurn,
   isInjectedUserText,
   parseHandoffEnvelope,
@@ -150,4 +151,16 @@ test('真实会话样本：能提炼出当前目标、最近结论与已触及�
   assert.ok(summary.recentAssistant.length > 0)
   assert.ok(summary.recentFiles.some((p) => p.includes('dsh-session-')))  // 改名前后目录都匹配
   assert.ok(handoff.includes('会话交接包'))
+})
+
+
+test('findHandoffEnvelope：能从被 prompt 包住的整条消息里找到信封，坏 marker 返回 null', () => {
+  const handoff = buildHandoff(HEADER, fixture(), { now: NOW })
+  const wrapped = `你正在接续一个已有会话。\n\n${handoff}\n\n请先简短复述。`
+  const meta = findHandoffEnvelope(wrapped)
+  assert.equal(meta.sourceSessionId, HEADER.id)
+  assert.equal(parseHandoffEnvelope(handoff).sourceSessionId, HEADER.id)
+  assert.equal(findHandoffEnvelope('没有 marker'), null)
+  assert.equal(findHandoffEnvelope('<!-- session-baton-handoff: {bad} -->'), null)
+  assert.equal(findHandoffEnvelope('<!-- session-baton-handoff: {"sourceSessionId":"x"} 缺少结束符'), null)
 })

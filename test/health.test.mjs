@@ -123,3 +123,37 @@ for (const sample of CALIBRATION) {
     assert.throws(() => viewSchema.parse({ ...view, thresholds: { ...view.thresholds, context: { gray: 80, red: 50 } } }), TypeError)
   })
 }
+
+test('交接子会话识别来源：从首条交接 prompt 的机器信封里读出原会话 ID 与标题', () => {
+  const def = createHealthProjection(DEFAULTS)
+  let state = def.init({ version: 4, id: 'session-child', createdAt: 1, cwd: '/tmp', isSeeded: false, delegationDepth: 0, agentPreset: 'standard' }, 0)
+  const meta = { v: 1, sourceSessionId: 'session-origin-1', title: '原会话任务', cwd: '/tmp', generatedAt: '2026-12-28T08:00:00.000Z' }
+  const prompt = `你正在接续一个已有会话。\n\n<!-- session-baton-handoff: ${JSON.stringify(meta)} -->\n# 会话交接包\n正文\n\n请先复述。`
+  state = def.apply(state, { seq: 0, time: 1, type: 'user/message', data: { content: [{ type: 'text', text: prompt }] } })
+  stateSchema.parse(state)
+  assert.deepEqual(state.origin, { sessionId: 'session-origin-1', title: '原会话任务', generatedAt: '2026-12-28T08:00:00.000Z' })
+  const view = buildView(state, DEFAULTS)
+  viewSchema.parse(view)
+  assert.deepEqual(view.origin, state.origin)
+
+  // 后续用户消息里的伪造/普通 marker 不会覆盖已识别的来源
+  const fake = { v: 1, sourceSessionId: 'session-fake', title: '假会话', generatedAt: 'x' }
+  state = def.apply(state, { seq: 1, time: 2, type: 'user/message', data: { content: [{ type: 'text', text: `<!-- session-baton-handoff: ${JSON.stringify(fake)} -->` }] } })
+  assert.equal(state.origin.sessionId, 'session-origin-1')
+})
+
+test('原会话标识：普通会话 origin 为 null；非法 session id 被忽略；schema 拒绝坏 origin', () => {
+  const def = createHealthProjection(DEFAULTS)
+  const state = def.init({ version: 4, id: 'session-normal', createdAt: 1, cwd: '/tmp', isSeeded: false, delegationDepth: 0, agentPreset: 'standard' }, 0)
+  assert.equal(state.origin, null)
+  assert.equal(buildView(state, DEFAULTS).origin, null)
+
+  const bad = def.apply(state, { seq: 0, time: 1, type: 'user/message', data: { content: [{ type: 'text', text: '<!-- session-baton-handoff: {"sourceSessionId":"../escape","title":"x"} -->' }] } })
+  assert.equal(bad.origin, null)
+  const plain = def.apply(state, { seq: 0, time: 1, type: 'user/message', data: { content: [{ type: 'text', text: '普通消息没有交接 marker' }] } })
+  assert.equal(plain.origin, null)
+
+  assert.throws(() => stateSchema.parse({ bytes: 1, events: 1, origin: { sessionId: 'x', title: 5, generatedAt: '' } }), TypeError)
+  assert.throws(() => viewSchema.parse({ ...buildView(state, DEFAULTS), origin: { sessionId: '../escape', title: 't', generatedAt: '' } }), TypeError)
+  viewSchema.parse({ ...buildView(state, DEFAULTS), origin: { sessionId: 'session-a', title: 't', generatedAt: '' } })
+})
