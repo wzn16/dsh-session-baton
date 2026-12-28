@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.3 — 2026-12-28
+
+- **修复 DSH 兼容性声明**：DSH 0.4.0-rc.1 的兼容性检查读取的是顶层 `engines.dsh`（或 `peerDependencies`），此前写在 `dsh.engines.dsh` 的位置不被识别、等于没有版本约束。现改为顶层 `engines.dsh: "^0.3.0-rc.4 || ^0.4.0-rc.1"` 并移除 `dsh.engines`。
+- 已用 DSH 0.4.0-rc.1 的 `evaluatePluginCompatibility` 验证通过；`0.4.0-rc.1` 实机验证胶囊、三维浮层、交接会话全链路正常；34 项测试全过。
+- README 徽章与要求同步声明 `0.4.0-rc.1` 支持。
+
 ## 0.6.2 — 2026-12-24
 
 - 修复刷新 DSH 0.4.0-alpha.1 客户端后顶部胶囊显示 `badge.safe` 等原始 key：`locale` 服务晚于本插件就绪时，原逻辑只取一次 `ctx.get('locale')` 并静默跳过注册。改为 `ctx.inject(['locale'], ...)` 动态等待 locale 就绪后注册 `zh`/`en` 词典；旧宿主无 `inject` 时保持原路径。

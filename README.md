@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3FB950?style=flat-square" alt="License MIT"></a>
-  <img src="https://img.shields.io/badge/DSH-^0.3.0--rc.4-58A6FF?style=flat-square" alt="DSH ^0.3.0-rc.4">
+  <img src="https://img.shields.io/badge/DSH-^0.3.0--rc.4%20%7C%7C%20^0.4.0--rc.1-58A6FF?style=flat-square" alt="DSH ^0.3.0-rc.4 || ^0.4.0-rc.1">
   <img src="https://img.shields.io/badge/runtime%20dependencies-0-D29922?style=flat-square" alt="零运行时依赖">
   <a href="https://www.npmjs.com/package/dsh-session-baton"><img src="https://img.shields.io/npm/v/dsh-session-baton?style=flat-square" alt="npm version"></a>
   <a href="https://github.com/wzn16/dsh-session-baton/releases"><img src="https://img.shields.io/github/v/release/wzn16/dsh-session-baton?style=flat-square" alt="GitHub release"></a>
@@ -12,7 +12,7 @@
 
 **dsh-session-baton（会话接力 / Session Baton）** 是一个 DeepSeek Harness（DSH）会话插件：顶部一枚三态胶囊告诉你这个会话还能不能继续，灰色区/危险区由你的实际体感（「当前仍流畅」/「已经有点卡」）校准提醒；该换时点「开启新会话」，**本地提炼交接包 → 直接新建并打开一个带着上下文的新会话**（零模型调用，沿用原工作区与预设）。
 
-> 已发布 npm：[`dsh-session-baton`](https://www.npmjs.com/package/dsh-session-baton)（当前 v0.6.2）；也可通过 `github:` 地址或本地目录安装。不依赖任何外部服务。
+> 已发布 npm：[`dsh-session-baton`](https://www.npmjs.com/package/dsh-session-baton)（当前 v0.6.3）；也可通过 `github:` 地址或本地目录安装。不依赖任何外部服务。
 
 ---
 
@@ -125,7 +125,7 @@ flowchart LR
 dsh-session-baton
 ```
 
-或指定版本 `dsh-session-baton@0.6.2`；npm 页面：https://www.npmjs.com/package/dsh-session-baton 。安装后按提示重载或重启 DSH。
+或指定版本 `dsh-session-baton@0.6.3`；npm 页面：https://www.npmjs.com/package/dsh-session-baton 。安装后按提示重载或重启 DSH。
 
 **方式二：DSH 插件面板填 GitHub 地址**
 
@@ -145,7 +145,7 @@ git clone https://github.com/wzn16/dsh-session-baton.git
 
 **装完确认**：会话顶部右侧出现 `● 安全 / ● 灰色 / ● 危险` 胶囊；点开能看到体量与事件条数两行刻度；插件管理页显示「会话接力 · Session Baton」。
 
-> 要求：DSH `^0.3.0-rc.4`（本机实测版本 `0.3.0-rc.4`），Node.js >= 22。宿主 API 仍处 rc 阶段，升级 DSH 后建议先跑测试并实际点开一次浮层。
+> 要求：DSH `^0.3.0-rc.4 || ^0.4.0-rc.1`（已实测 `0.3.0-rc.4` 与 `0.4.0-rc.1`），Node.js >= 22。宿主 API 仍处 rc 阶段，升级 DSH 后建议先跑测试并实际点开一次浮层。
 
 ## 配置
 
@@ -210,7 +210,7 @@ assets/readme/        README 视觉
 
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)。当前 `0.6.2`：三维健康度（体量 / 事件数 / 上下文窗口占比）、体感校准（灰区+危险区）、短胶囊「开启新会话」、带上下文新建会话；修复客户端刷新后 `locale` 晚就绪导致词典未注册、界面显示 `badge.safe` 等原始 key 的问题，共 34 项测试。
+见 [CHANGELOG.md](CHANGELOG.md)。当前 `0.6.3`：三维健康度（体量 / 事件数 / 上下文窗口占比）、体感校准（灰区+危险区）、短胶囊「开启新会话」、带上下文新建会话；修复客户端刷新后 `locale` 晚就绪导致词典未注册、界面显示 `badge.safe` 等原始 key 的问题，共 34 项测试。
 
 ---
 
@@ -224,8 +224,8 @@ assets/readme/        README 视觉
 - In the gray or danger zone you can answer how it actually feels: **Still smooth** turns this session green (“Smooth”) until a metric grows ~20% (so you can vouch for a session whose numbers say danger when it doesn't feel slow yet); **A bit laggy** raises it to danger immediately. Feedback is stored per session in localStorage.
 - **开启新会话 / Open new session** distills the current session locally into a compact handoff (goals, recent intents, prior compaction summaries, final assistant replies, touched paths, commands, failed tool calls, source index) without an extra model call, creates a fresh session in the same workspace/preset, delivers the handoff as its first message, and opens it. The old session is left untouched. Failed delivery is retried idempotently without creating a duplicate session.
 - Adds a third axis from DSH's built-in `contextPressure` projection: context-window occupancy (defaults 50% gray / 80% red), merged with size and event count by the strictest zone.
-- On npm as [`dsh-session-baton`](https://www.npmjs.com/package/dsh-session-baton) (v0.6.2), no build step, zero runtime dependencies. Install via the DSH Plugins page by package name `dsh-session-baton`, from GitHub (`github:wzn16/dsh-session-baton`), or clone and add the local directory.
-- Requires DSH `^0.3.0-rc.4` and Node.js >= 22. See [CHANGELOG.md](CHANGELOG.md) for the release history.
+- On npm as [`dsh-session-baton`](https://www.npmjs.com/package/dsh-session-baton) (v0.6.3), no build step, zero runtime dependencies. Install via the DSH Plugins page by package name `dsh-session-baton`, from GitHub (`github:wzn16/dsh-session-baton`), or clone and add the local directory.
+- Requires DSH `^0.3.0-rc.4 || ^0.4.0-rc.1` (tested on `0.3.0-rc.4` and `0.4.0-rc.1`) and Node.js >= 22. See [CHANGELOG.md](CHANGELOG.md) for the release history.
 
 </details>
 

@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-baton",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "type": "module",
   "description": "DSH 会话接力插件：体感校准的会话健康度胶囊（体量 / 事件数 / 上下文窗口占比 三维）+ 本地交接包一键换新会话（零模型调用）。A feel-calibrated session health pill with one-click local handoff to a new session.",
   "main": "./index.js",
@@ -25,9 +25,6 @@
     "icon.svg"
   ],
   "dsh": {
-    "engines": {
-      "dsh": "^0.3.0-rc.4"
-    },
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
@@ -36,7 +33,8 @@
     }
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22",
+    "dsh": "^0.3.0-rc.4 || ^0.4.0-rc.1"
   },
   "author": "wzn16",
   "keywords": [
